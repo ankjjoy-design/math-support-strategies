@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>特教自編教材產生器</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+/* VOICE: warm, patient, classroom-ready — a teacher's workbench that prints picture books.
+   IDEA: a picture-book printer: steps on the left, real A4 pages stacked on a desk at right.
+   PICTURE: the live book preview — illustrated story, 生字 cards, 語詞 cards, picture choices.
+   COLOUR and TYPE: sunflower #ffc93c band, teal support, tomato accent; LXGW WenKai TC for book, Noto Sans TC for tool.
+   LAYOUT: modest title band; form 390px / desk above 980px; stacked below. */
+:root{color-scheme:light dark;
+--bg:light-dark(#fffaf0,#17150f);--ink:light-dark(#2b2340,#f3eee2);--panel:light-dark(#ffffff,#24211a);
+--desk:light-dark(#efe4c6,#0f0d09);--line:light-dark(#e2d6b6,#3a3527);--mute:light-dark(#6b6275,#b3aa98);
+--teal:light-dark(#1f7a7a,#5cc8c0);--tom:#ff5a3c;--sun:#ffc93c}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+header{background:var(--sun);color:#2b2340;padding:20px max(4vw,16px)}
+header h1{margin:0;font:700 clamp(26px,3.4vw,38px)/1.1 "LXGW WenKai TC","Noto Sans TC",serif}
+header p{margin:4px 0 0;font-size:15px;max-width:70ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr)}
+@media(min-width:980px){.app{grid-template-columns:390px minmax(0,1fr)}.side{position:sticky;top:0;max-height:100vh;overflow:auto}}
+.side{padding:18px max(3vw,16px) 40px;border-right:1px solid var(--line);background:var(--panel)}
+.step{border-bottom:1px solid var(--line);padding:6px 0 18px;margin-bottom:10px}
+.step h2{font-size:17px;margin:8px 0 2px;display:flex;gap:8px;align-items:center}
+.step h2 i{font-style:normal;width:26px;height:26px;border-radius:50%;background:var(--teal);color:#fff;font-size:14px;display:grid;place-items:center;flex:none}
+label.f{display:block;font-weight:500;font-size:15px;margin:12px 0 6px}
+input[type=text],textarea,select{width:100%;font:16px/1.45 inherit;font-family:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px}
+textarea{resize:vertical;min-height:84px}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.seg{display:flex;border:1.5px solid var(--line);border-radius:12px;overflow:hidden}
+.seg label{flex:1;text-align:center;cursor:pointer}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg span{display:block;padding:10px 4px;min-height:44px;font-size:15px}
+.seg input:checked+span{background:var(--teal);color:#fff;font-weight:700}
+.seg input:focus-visible+span{outline:3px solid var(--tom);outline-offset:-3px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chip{border:1.5px dashed var(--line);background:none;color:var(--ink);border-radius:999px;padding:6px 12px;font:14px inherit;font-family:inherit;cursor:pointer;min-height:36px}
+.chip:hover{border-color:var(--teal);color:var(--teal)}
+.pk{border:1.5px solid var(--line);background:var(--bg);color:var(--mute);border-radius:12px;padding:6px 12px;font:16px "LXGW WenKai TC",serif;cursor:pointer;min-height:40px;text-decoration:line-through}
+.pk[aria-pressed=true]{background:var(--teal);border-color:var(--teal);color:#fff;text-decoration:none}
+.add{display:flex;gap:6px;margin-top:8px}.add input{flex:1}.add .btn{min-height:44px;padding:8px 14px}
+.chk{display:flex;gap:10px;align-items:center;margin-top:12px;font-size:15px;cursor:pointer}
+.chk input{width:20px;height:20px;accent-color:var(--teal);flex:none}
+.drawset{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}.drawset .chk{margin-top:6px}
+.chk.eco{align-items:flex-start;background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px}.chk.eco input{margin-top:3px}.chk.eco small{color:var(--mute);font-size:13px}
+.est{font-size:14px;margin:10px 0 0;padding:8px 12px;border-radius:10px;background:light-dark(#eaf6f5,#1b2b2a);color:var(--teal);font-weight:500}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 18px;border-radius:14px;border:0;font:700 16px inherit;font-family:inherit;cursor:pointer;background:var(--ink);color:var(--bg);white-space:nowrap}
+.btn.go{background:var(--tom);color:#fff;width:100%;margin-top:8px;font-size:17px}
+.btn.ghost{background:var(--panel);color:var(--ink);border:1.5px solid var(--line)}
+.btn[disabled]{opacity:.5;cursor:progress}
+.status{min-height:24px;margin-top:10px;font-size:14px;color:var(--teal);font-weight:500}
+.status.err{color:var(--tom)}
+.desk{background:var(--desk);padding:16px clamp(12px,3vw,40px) 60px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin:0 auto 14px;max-width:820px}
+.bar .t{font-weight:700;font-size:17px}
+.bar .t small{display:block;font-weight:400;font-size:13px;color:var(--mute)}
+.bar .acts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tog{display:flex;align-items:center;gap:8px;background:var(--panel);border:1.5px solid var(--line);border-radius:14px;padding:0 14px;min-height:46px;font-weight:700;cursor:pointer}
+.tog input{width:20px;height:20px;accent-color:var(--teal)}
+#book{max-width:820px;margin:0 auto;display:grid;gap:26px;--s:1}
+.pw{width:100%;aspect-ratio:794/1123;position:relative;overflow:hidden;border-radius:6px;box-shadow:0 2px 0 rgba(0,0,0,.06),0 14px 30px -12px rgba(40,30,10,.35)}
+.pw>.page{position:absolute;left:0;top:0;transform:scale(var(--s));transform-origin:0 0}
+/* ===== book pages: fixed 794×1123 design ===== */
+.page{width:794px;height:1123px;background:#fff;color:#2b2340;font-family:"LXGW WenKai TC","標楷體","DFKai-SB",serif;padding:52px 64px 70px;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.page [contenteditable]{outline:none;border-radius:6px}
+.page [contenteditable]:hover{background:#fff6d6}.page [contenteditable]:focus{background:#fff1bf}
+.page img[data-pic]{cursor:pointer;object-fit:cover;background:#f6f1e3}
+.page img[data-pic]:hover{outline:4px solid #ffc93c}
+.ptag{font-size:20px;color:#1f7a7a;letter-spacing:.06em;display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.pfoot{position:absolute;left:0;right:0;bottom:24px;text-align:center;font-size:18px;color:#9a8f7a}
+.ill{width:100%;aspect-ratio:480/300;border-radius:28px;display:block}
+.story .ill{margin-top:20px}
+.story .txt{flex:1;display:flex;align-items:center;justify-content:center;padding:26px 6px 6px}
+.story .txt>span{font-size:42px;line-height:1.9;letter-spacing:.06em;text-align:center;white-space:pre-wrap}
+.zc{display:inline-flex;align-items:center;vertical-align:middle;white-space:nowrap}
+.zy{display:inline-flex;align-items:center;position:relative;font-family:"Noto Sans TC",sans-serif;font-size:.3em;line-height:1;margin:0 .1em 0 .05em;letter-spacing:0;color:#1f5f8a}
+.sy{display:flex;flex-direction:column;align-items:center}
+.sy b{font-weight:500;display:block;line-height:1.02}
+.zy .tn{font-style:normal;margin-left:.02em}
+.zy .lt{position:absolute;top:-1.05em;left:0;right:0;text-align:center;font-style:normal}
+.cover{padding:0}
+.cover .top{background:#ffc93c;padding:56px 64px 36px}
+.cover .kick{font-size:24px;letter-spacing:.1em}
+.cover h2{font-size:76px;line-height:1.1;margin:12px 0 14px;font-weight:700}
+.cover .sum{font-size:24px;line-height:1.5}
+.cover .mid{padding:30px 64px 0}
+.cover .goal{margin:26px 64px 0;border:3px solid #1f7a7a;border-radius:24px;padding:16px 26px;font-size:22px;line-height:1.6}
+.cover .goal b{color:#1f7a7a;font-size:24px}
+.cover .goal ol{margin:6px 0 0;padding-left:1.3em}
+.h{font-size:42px;font-weight:700;margin:8px 0 16px;display:flex;align-items:center;gap:14px}
+.h i{display:inline-block;width:22px;height:22px;border-radius:50%;background:#ff5a3c;flex:none}
+.h small{font-size:22px;font-weight:400}
+.name{font-size:19px;color:#6b6275}
+.crow{border:3px solid #ffc93c;border-radius:24px;padding:12px 18px;display:grid;grid-template-columns:150px 1fr;gap:12px 18px;margin-bottom:12px}
+.big{width:130px;height:130px;border:3px solid #ff5a3c;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:96px;line-height:1;font-weight:700;background:linear-gradient(#f6c2b4,#f6c2b4) center/2px 100% no-repeat,linear-gradient(#f6c2b4,#f6c2b4) center/100% 2px no-repeat}
+.cmeta{font-family:"Noto Sans TC",sans-serif;font-size:16px;color:#6b6275;margin-top:6px;line-height:1.4}
+.cmeta .cz{font-size:22px;color:#1f5f8a;font-weight:500}
+.wcards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+.wc{text-align:center}
+.wc img{width:120px;height:120px;border-radius:18px;display:block;margin:0 auto}
+.wc .w{font-size:30px;margin-top:4px;display:block;line-height:1.5}
+.prac{grid-column:1/-1;display:flex;gap:10px;align-items:center}
+.prac span{width:60px;height:60px;border:2px solid #e8a898;display:flex;align-items:center;justify-content:center;font-size:46px;color:#e6dfcf;background:linear-gradient(#f6d4ca,#f6d4ca) center/1px 100% no-repeat,linear-gradient(#f6d4ca,#f6d4ca) center/100% 1px no-repeat}
+.prac em{font-style:normal;font-size:18px;color:#6b6275;font-family:"Noto Sans TC",sans-serif;margin-right:6px}
+.vgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-content:start}
+.vc{border:3px solid #ffc93c;border-radius:22px;padding:12px 16px;display:grid;grid-template-columns:120px 1fr;gap:6px 14px;align-items:center}
+.vc img{width:120px;height:120px;border-radius:16px;display:block}
+.vc .w{font-size:36px;font-weight:700;line-height:1.35;display:block}
+.vc .m{font-size:19px;line-height:1.45;display:block}
+.vc .e{grid-column:1/-1;font-size:21px;line-height:1.6;background:#fff6d6;border-radius:12px;padding:6px 10px}
+.pat{border-radius:24px;background:#eaf6f5;padding:14px 24px;margin-bottom:18px}
+.pat .p{font-size:40px;font-weight:700;color:#1f7a7a}
+.ex{display:grid;grid-template-columns:110px 1fr;gap:16px;align-items:center;margin:10px 0}
+.ex img{width:110px;height:110px;border-radius:16px;display:block}
+.ex .s{font-size:32px;line-height:1.6}
+.mine{font-size:26px;margin-top:4px;display:flex;align-items:end;gap:10px}
+.mine .line{flex:1;border-bottom:2px dashed #b9ae95;height:48px}
+.sit{border:3px solid #e9dfc6;border-radius:24px;padding:12px 20px;margin-bottom:14px}
+.sit .q1{font-size:25px;line-height:1.6}
+.sit .q2{font-size:27px;font-weight:700;margin:2px 0 8px;color:#e0462a;line-height:1.6}
+.chs{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.chc{text-align:center;border:2px dashed #d9ceb3;border-radius:18px;padding:8px}
+.chc img{width:110px;height:110px;border-radius:14px;display:block;margin:0 auto}
+.chc .c{font-size:23px;line-height:1.5;display:block;margin-top:4px}
+.chc .c::before{content:"○ ";color:#1f7a7a}
+.teach{font-family:"Noto Sans TC",sans-serif;font-size:18px;line-height:1.7}
+.teach h3{font-size:24px;margin:16px 0 4px;color:#1f7a7a;font-family:"LXGW WenKai TC",serif}
+.teach ol,.teach ul{margin:0;padding-left:1.4em}
+#stage{position:fixed;left:-12000px;top:0;width:794px}
+.dlg{position:fixed;inset:0;background:rgba(20,16,8,.55);display:grid;place-items:center;z-index:9;padding:16px}
+.dlg[hidden]{display:none}
+.dlg .box{background:var(--panel);color:var(--ink);border-radius:20px;padding:20px;width:min(460px,100%);display:grid;gap:10px}
+.dlg img{width:100%;max-height:260px;object-fit:contain;border-radius:14px;background:#f6f1e3}
+.dlg .acts{display:flex;flex-wrap:wrap;gap:8px}
+.dlg h3{margin:0;font-size:18px}
+.dlg .box.wide{width:min(620px,100%);max-height:92vh;overflow:auto}
+.mstep{border:1.5px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px}
+.mstep .hint{margin:0}.mstep .btn{justify-self:start}
+.ais{display:flex;flex-wrap:wrap;gap:8px}.ais .btn{text-decoration:none;min-width:96px}
+.mpics{display:flex;flex-wrap:wrap;gap:6px}.mpics .btn{min-height:40px;padding:6px 12px;font-size:14px}
+.mpics .btn.done{background:var(--teal);color:#fff}
+.manbtn{width:100%;margin-top:8px;font-size:15px;font-weight:500}
+@media(max-width:600px){.row2{grid-template-columns:minmax(0,1fr)}.bar .acts{width:100%}.bar .acts>*{flex:1}}
+@media(prefers-reduced-motion:no-preference){.pw{animation:rise .5s ease both}@keyframes rise{from{opacity:0;transform:translateY(14px)}}}
+</style>
+</head>
+<body>
+<header><h1>特教自編教材產生器</h1><p>填好主題和教學目標，也可以自己寫課文、指定生字和語詞。用你自己的 ChatGPT、Gemini 或 Claude 編出繪本課文、生字、語詞、說說看和情境練習，頁面幫你排版、配圖、加注音，再下載 PDF 或 Word。不用登入，免費。</p></header>
+<div class="app">
+<aside class="side">
+<form id="f" autocomplete="off">
+ <div class="step"><h2><i>1</i>這一課要教什麼？</h2>
+  <div class="row2">
+   <div><label class="f" for="subject">科目</label><select id="subject"><option>國語</option><option>生活</option><option>社會技能</option><option>生活自理</option><option>數學</option><option>職業教育</option></select></div>
+   <div><label class="f" for="grade">年段</label><select id="grade"><option>國小低年級</option><option selected>國小中年級</option><option>國小高年級</option><option>國中</option><option>高中職</option></select></div>
+  </div>
+  <label class="f" for="topic">主題</label><input type="text" id="topic" placeholder="例如：我會刷牙">
+  <div class="chips" id="presets"></div>
+  <label class="f" for="goals">教學目標</label><textarea id="goals" placeholder="一行一個目標"></textarea>
+  <label class="f" id="lvl">學生程度</label>
+  <div class="seg" role="radiogroup" aria-labelledby="lvl">
+   <label><input type="radio" name="level" value="輕度"><span>輕度</span></label>
+   <label><input type="radio" name="level" value="中度" checked><span>中度</span></label>
+   <label><input type="radio" name="level" value="重度"><span>重度</span></label>
+  </div>
+ </div>
+ <div class="step"><h2><i>2</i>課文</h2>
+  <label class="f" for="story">自己寫課文（選填，一行是一頁）</label>
+  <textarea id="story" rows="5" placeholder="留空就由 AI 編寫繪本課文&#10;例：早上起床，我要刷牙。&#10;我拿牙刷，擠牙膏。"></textarea>
+  <label class="f" for="np">AI 編寫的頁數</label><select id="np"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>8</option></select>
+  <p class="hint">有填課文時，就以你寫的行數為準。</p>
+ </div>
+ <div class="step"><h2><i>3</i>生字與語詞</h2>
+  <label class="f" for="wantC">指定生字（選填）</label><input type="text" id="wantC" placeholder="例如：牙 刷 洗">
+  <label class="f" for="wantV">指定語詞（選填）</label><input type="text" id="wantV" placeholder="例如：牙刷、牙膏、漱口杯">
+  <div class="row2">
+   <div><label class="f" for="nc">生字數量</label><select id="nc"><option>2</option><option selected>3</option><option>4</option><option>6</option></select></div>
+   <div><label class="f" for="nv">語詞數量</label><select id="nv"><option>4</option><option selected>6</option><option>8</option></select></div>
+  </div>
+  <p class="hint">每個生字會搭配 3 個生活語詞，每個語詞都有圖。AI 會多給幾個備選，生成後可以在下方挑選。</p>
+ </div>
+ <div class="step"><h2><i>4</i>其他</h2>
+  <label class="f" for="extra">其他需求（選填）</label><textarea id="extra" placeholder="例如：主角叫小安；句子要重複出現"></textarea>
+  <label class="f" id="drawL">要自動畫哪些圖？</label>
+  <div class="drawset" role="group" aria-labelledby="drawL">
+   <label class="chk"><input type="checkbox" data-d="s" checked> 課文插圖</label>
+   <label class="chk"><input type="checkbox" data-d="c" checked> 生字語詞圖</label>
+   <label class="chk"><input type="checkbox" data-d="v" checked> 語詞圖</label>
+   <label class="chk"><input type="checkbox" data-d="p" checked> 說說看例句圖</label>
+   <label class="chk"><input type="checkbox" data-d="x" checked> 情境選項圖</label>
+  </div>
+  <label class="chk eco" id="ecoL"><input type="checkbox" id="eco" checked> <span><b>省額度模式</b><br><small>相同的圖只畫一次、一次畫較多張、小圖卡用較省的模型</small></span></label>
+  <p class="est" id="est"></p>
+  <button class="btn go" id="gen" type="submit">生成教材</button>
+  <div class="status" id="st" role="status" aria-live="polite"></div>
+ </div>
+</form>
+<div class="step" id="pick"></div>
+</aside>
+<main class="desk">
+ <div class="bar">
+  <div class="t" id="bt">教材預覽<small id="bs"></small></div>
+  <div class="acts">
+   <label class="tog"><input type="checkbox" id="zyOn"> 顯示注音</label>
+   <button class="btn ghost" id="fill" type="button">補畫缺少的圖</button>
+   <button class="btn" id="pdf" type="button">下載 PDF</button>
+   <button class="btn" id="doc" type="button">下載 Word</button>
+  </div>
+ </div>
+ <div id="book"></div>
+</main>
+</div>
+<div class="dlg" id="dlg" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="dT">
+ <h3 id="dT">換圖片</h3><img id="dImg" alt="">
+ <label class="f" for="dDesc" style="margin:0">圖片要畫什麼？</label><input type="text" id="dDesc">
+ <div class="acts"><button class="btn" id="dRe" type="button">AI 重畫</button><label class="btn ghost" for="dUp">上傳自己的圖片</label><input type="file" id="dUp" accept="image/*" hidden><button class="btn ghost" id="dX" type="button">關閉</button></div>
+ <p class="hint" style="margin:0">也可以用學生熟悉的真實照片，效果更好。</p>
+</div></div>
+<div class="dlg" id="man" hidden><div class="box wide" role="dialog" aria-modal="true" aria-labelledby="mT">
+ <h3 id="mT">用你自己的 AI 來生成</h3>
+ <p class="hint" style="margin:0">按下面的按鈕，指令會自動複製，並開啟 AI 網站。在那裡<b>貼上（Ctrl+V，手機長按貼上）並送出</b>，等它回覆完，把回覆整段複製回來貼到 ②。</p>
+ <div class="mstep"><b>① <span id="mWhat">複製「編教材」指令，開啟 AI</span></b>
+  <div class="ais"><a class="btn" data-ai href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn" data-ai href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a><a class="btn" data-ai href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><button class="btn ghost" data-ai type="button">只複製</button></div></div>
+ <div class="mstep"><b>② 把 AI 的回覆貼在這裡</b><textarea id="mIn" rows="5" placeholder="把 AI 的整段回覆貼在這裡（文字、注音、圖片的回覆都貼這裡）"></textarea><button class="btn go" id="mApply" type="button" style="margin:0">放進教材</button></div>
+ <div class="mstep"><b>③ 畫圖：在<u>同一個</u> AI 對話裡，一組一組做</b><p class="hint">按一組→回到 AI 對話貼上送出→把回覆貼到 ② 按「放進教材」。也可以點教材上的任何一張圖，換成自己的照片。</p><div class="mpics" id="mPics"></div></div>
+ <textarea id="mOut" rows="3" readonly aria-label="要複製的指令" hidden></textarea>
+ <div class="status" id="mSt" role="status" aria-live="polite"></div>
+ <div class="acts"><button class="btn ghost" id="mX" type="button">關閉</button></div>
+</div></div>
+<div id="stage" aria-hidden="true"></div>
+<script>
+{
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const HAN=/\p{Script=Han}/u,KEY='sped-book-v2';
+const uid=()=>Math.random().toString(36).slice(2,9);
+const PRESETS=[
+ {t:'我會自己刷牙',s:'生活自理',g:'能依順序完成刷牙步驟\n能說出刷牙用品名稱',c:'牙 刷'},
+ {t:'去便利商店買東西',s:'國語',g:'能說出便利商店常見物品名稱\n能用「我要買＿＿」說出需求\n能依步驟排隊、結帳並說謝謝',c:'買 牛 店'},
+ {t:'安全過馬路',s:'社會技能',g:'能看懂紅綠燈意思\n能在斑馬線前停下來，左右看再走',c:'走 停'},
+ {t:'我生氣了怎麼辦',s:'社會技能',g:'能說出「我生氣了」\n能用深呼吸等方法讓自己冷靜',c:''},
+ {t:'認識 1 元、5 元、10 元',s:'數學',g:'能分辨 1、5、10 元硬幣\n能拿出正確的錢買 10 元以內的東西',c:'元'}
+];
+/* ---------- built-in drawings for the starter book ---------- */
+const kid=(x,s,shirt,hair,arm)=>{const y=230-76*s;return `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-14" y="46" width="11" height="30" rx="5" fill="#3d4a7a"/><rect x="3" y="46" width="11" height="30" rx="5" fill="#3d4a7a"/><rect x="-19" y="0" width="38" height="52" rx="15" fill="${shirt}"/>${arm?`<rect x="14" y="-22" width="10" height="34" rx="5" fill="${shirt}" transform="rotate(20 19 6)"/>`:''}<circle cx="0" cy="-17" r="21" fill="#ffd9b8"/><path d="M-21 -19a21 21 0 0 1 42 0q-21-9-42 0z" fill="${hair}"/><circle cx="-7" cy="-15" r="2.6" fill="#2b2340"/><circle cx="7" cy="-15" r="2.6" fill="#2b2340"/><circle cx="-12" cy="-8" r="3.5" fill="#ffb3a0"/><circle cx="12" cy="-8" r="3.5" fill="#ffb3a0"/><path d="M-6 -7q6 5 12 0" stroke="#2b2340" stroke-width="2" fill="none" stroke-linecap="round"/></g>`};
+const out=c=>`<rect width="480" height="300" fill="#cdeeff"/><circle cx="410" cy="62" r="30" fill="#ffd23f"/><ellipse cx="120" cy="70" rx="46" ry="16" fill="#fff"/><rect y="230" width="480" height="70" fill="#9ad47a"/>${c}`;
+const ins=c=>`<rect width="480" height="300" fill="#fff1d2"/><rect y="230" width="480" height="70" fill="#e8c99a"/>${c}`;
+const shop=`<rect x="200" y="70" width="240" height="160" rx="8" fill="#fff"/><rect x="200" y="60" width="240" height="30" fill="#1f9e8f"/>${[0,1,2,3,4,5].map(i=>`<path d="M${200+i*40} 90h40l-4 18h-32z" fill="${i%2?'#fff':'#ff7a5c'}"/>`).join('')}<rect x="290" y="130" width="60" height="100" rx="4" fill="#bfe6f2"/><rect x="214" y="128" width="62" height="56" rx="4" fill="#bfe6f2"/><rect x="364" y="128" width="62" height="56" rx="4" fill="#bfe6f2"/>`;
+const house=`<rect x="30" y="130" width="120" height="100" fill="#ffe2a8"/><path d="M20 135l70-60 70 60z" fill="#e2664f"/><rect x="74" y="175" width="32" height="55" rx="4" fill="#a86a3c"/>`;
+const shelf=`<rect x="250" y="60" width="200" height="170" rx="8" fill="#c98f55"/>${[0,1,2].map(r=>`<rect x="262" y="${72+r*52}" width="176" height="44" fill="#f5e6cc"/>`+[0,1,2,3,4].map(i=>`<rect x="${268+i*34}" y="${80+r*52}" width="26" height="36" rx="4" fill="${['#ff8a65','#4fc3f7','#fff','#aed581','#ffd54f'][(i+r)%5]}"/>`).join('')).join('')}`;
+const counter=`<rect x="220" y="150" width="240" height="80" rx="10" fill="#1f9e8f"/><rect x="220" y="140" width="240" height="18" rx="6" fill="#7fd1c3"/><rect x="390" y="104" width="44" height="36" rx="6" fill="#455a64"/>`;
+const milkG=`<rect width="22" height="34" rx="3" fill="#fff" stroke="#4fc3f7" stroke-width="3"/><path d="M0 0l11-10 11 10z" fill="#4fc3f7"/>`;
+const milk=(x,y)=>`<g transform="translate(${x} ${y})">${milkG}</g>`;
+const heartD='M0 6c-6-10-20-4-12 8l12 12 12-12c8-12-6-18-12-8z';
+const heart=(x,y)=>`<path transform="translate(${x} ${y})" d="${heartD}" fill="#ff7a8a"/>`;
+const svgw=c=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300">${c}</svg>`;
+const IC=(c,bg='#fff3d6')=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200"><rect width="200" height="200" fill="${bg}"/>${c}</svg>`;
+const K=(x,a)=>kid(x,1,'#ffc93c','#2b2340',a),MOM=x=>kid(x,1.35,'#f48fb1','#5d4037'),CLERK=x=>kid(x,1.3,'#26a69a','#3e2723');
+const up=(c,dx=0)=>`<g transform="translate(${dx} -40)">${c}</g>`;
+const I={
+ shop:IC(`<g transform="translate(-108 20) scale(.65)">${shop}</g><rect x="20" y="168" width="160" height="10" rx="5" fill="#9ad47a"/>`,'#dff3ff'),
+ milk:IC(`<g transform="translate(71 62) scale(2.6)">${milkG}</g>`),
+ bread:IC(`<path d="M40 140q0-70 60-70t60 70z" fill="#d9944a"/><path d="M54 136q0-52 46-52t46 52z" fill="#f3c582"/><path d="M80 100l10 14M100 94l10 14M120 100l10 14" stroke="#d9944a" stroke-width="5" stroke-linecap="round"/>`),
+ queue:IC(up(kid(48,.7,'#90caf9','#333')+kid(100,.7,'#ffc93c','#2b2340')+kid(152,.7,'#a5d6a7','#333'))),
+ counter:IC(`<g transform="translate(-150 -10) scale(.75)">${counter}${milk(300,106)}</g>`),
+ coins:IC(`<circle cx="80" cy="112" r="36" fill="#ffd54f" stroke="#e0a800" stroke-width="7"/><circle cx="128" cy="92" r="32" fill="#e6e6e6" stroke="#9e9e9e" stroke-width="7"/><circle cx="80" cy="112" r="16" fill="none" stroke="#e0a800" stroke-width="4"/>`),
+ heart:IC(`<path transform="translate(100 56) scale(4)" d="${heartD}" fill="#ff7a8a"/>`,'#ffeef0'),
+ clerk:IC(up(kid(100,1,'#26a69a','#3e2723')),'#e6f6f3'),
+ bag:IC(`<path d="M72 82q0-36 28-36t28 36" fill="none" stroke="#a86a3c" stroke-width="8"/><rect x="50" y="78" width="100" height="92" rx="14" fill="#ff8a65"/><rect x="62" y="64" width="12" height="30" rx="5" fill="#81c784"/><rect x="120" y="58" width="18" height="34" rx="4" fill="#fff" stroke="#4fc3f7" stroke-width="3"/>`),
+ veg:IC(`<circle cx="72" cy="100" r="26" fill="#81c784"/><circle cx="108" cy="90" r="28" fill="#66bb6a"/><circle cx="140" cy="104" r="22" fill="#aed581"/><path d="M38 110h124l-16 60h-92z" fill="#c98f55"/><path d="M50 130h100M56 150h88" stroke="#a86a3c" stroke-width="4"/>`,'#eef8e6'),
+ ticket:IC(`<g transform="rotate(-12 100 100)"><rect x="35" y="65" width="130" height="70" rx="10" fill="#4fc3f7"/><circle cx="35" cy="100" r="12" fill="#fff3d6"/><circle cx="165" cy="100" r="12" fill="#fff3d6"/><path d="M122 72v56" stroke="#fff" stroke-width="4" stroke-dasharray="6 6"/><rect x="55" y="88" width="50" height="8" rx="4" fill="#fff"/><rect x="55" y="104" width="34" height="8" rx="4" fill="#fff"/></g>`),
+ cow:IC(`<rect x="62" y="120" width="12" height="44" rx="5" fill="#555"/><rect x="116" y="120" width="12" height="44" rx="5" fill="#555"/><ellipse cx="95" cy="110" rx="55" ry="34" fill="#fff" stroke="#555" stroke-width="4"/><circle cx="78" cy="100" r="11" fill="#555"/><circle cx="112" cy="120" r="8" fill="#555"/><ellipse cx="152" cy="84" rx="24" ry="21" fill="#fff" stroke="#555" stroke-width="4"/><ellipse cx="160" cy="96" rx="14" ry="9" fill="#ffb3a0"/><circle cx="148" cy="78" r="3" fill="#2b2340"/><path d="M138 66l-6-12M164 64l6-12" stroke="#555" stroke-width="5" stroke-linecap="round"/>`,'#eef8e6'),
+ noodle:IC(`<path d="M118 36l-28 64M140 40l-32 62" stroke="#a86a3c" stroke-width="5" stroke-linecap="round"/><path d="M40 100h120q0 62-60 62t-60-62z" fill="#e57373"/><path d="M48 100q52-24 104 0z" fill="#ffcc80"/><circle cx="80" cy="94" r="9" fill="#8d5524"/><circle cx="120" cy="93" r="9" fill="#8d5524"/><path d="M90 98q5-8 10 0t10 0" stroke="#fff3d6" stroke-width="4" fill="none"/>`),
+ books:IC(`<rect x="45" y="60" width="30" height="110" rx="4" fill="#ef5350"/><rect x="80" y="50" width="30" height="120" rx="4" fill="#42a5f5"/><rect x="118" y="68" width="36" height="100" rx="4" fill="#66bb6a" transform="rotate(8 136 118)"/><rect x="30" y="168" width="140" height="10" rx="4" fill="#a86a3c"/>`),
+ chair:IC(`<rect x="58" y="40" width="14" height="130" rx="5" fill="#a86a3c"/><rect x="58" y="100" width="92" height="14" rx="5" fill="#a86a3c"/><rect x="136" y="110" width="14" height="60" rx="5" fill="#a86a3c"/><rect x="82" y="58" width="56" height="44" rx="10" fill="#5c6bc0"/><rect x="96" y="50" width="28" height="12" rx="5" fill="none" stroke="#3949ab" stroke-width="4"/>`),
+ push:IC(up(kid(74,.8,'#90caf9','#333')+kid(126,.8,'#ffc93c','#2b2340',1))+`<path d="M44 44l112 112M156 44L44 156" stroke="#e53935" stroke-width="12" stroke-linecap="round" opacity=".85"/>`,'#ffeef0'),
+ leave:IC(up(kid(70,.9,'#ffc93c','#2b2340'))+`<path d="M112 124h56m-16-16 16 16-16 16" stroke="#e53935" stroke-width="8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`,'#ffeef0'),
+ no:IC(`<circle cx="100" cy="100" r="60" fill="#fff" stroke="#e53935" stroke-width="14"/><path d="M58 142L142 58" stroke="#e53935" stroke-width="14" stroke-linecap="round"/>`,'#ffeef0'),
+ clock:IC(`<circle cx="100" cy="100" r="64" fill="#fff" stroke="#ff7a5c" stroke-width="10"/><path d="M100 100V60M100 100l30 18" stroke="#2b2340" stroke-width="8" stroke-linecap="round"/>`,'#ffeef0'),
+ ask:IC(up(K(70))+`<path d="M104 40h70q10 0 10 10v36q0 10-10 10h-42l-16 14v-14h-12q-10 0-10-10V50q0-10 10-10z" fill="#fff" stroke="#1f9e8f" stroke-width="4"/><path d="M132 58q8-9 17 0t-8 14v6" stroke="#1f9e8f" stroke-width="5" fill="none" stroke-linecap="round"/><circle cx="141" cy="86" r="3.5" fill="#1f9e8f"/>`,'#e6f6f3'),
+ cry:IC(`<circle cx="100" cy="100" r="62" fill="#ffd9b8"/><path d="M70 86q9-7 18 0M112 86q9-7 18 0" stroke="#2b2340" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M78 136q22-18 44 0" stroke="#2b2340" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M76 96q-7 14 0 24q7-10 0-24zM124 96q-7 14 0 24q7-10 0-24z" fill="#4fc3f7"/>`,'#ffeef0'),
+ home:IC(`<g transform="translate(30 -45)">${house}</g><rect y="185" width="200" height="15" fill="#9ad47a"/>`,'#dff3ff')
+};
+const SCN=[svgw(out(house+MOM(250)+K(320))),svgw(out(shop+MOM(110)+K(170,1))),svgw(ins(shelf+K(200,1)+milk(232,96))),svgw(ins(CLERK(400)+counter+K(150)+milk(250,112))),svgw(ins(CLERK(400)+counter+K(140,1)+heart(200,70)+heart(330,40)))];
+function sampleBook(){const pics={};const it=(o,svg)=>{o.id=uid();if(svg)pics[o.id]=svg;return o};
+ const b={meta:{subject:'國語',level:'中度',grade:'國小中年級',topic:'去便利商店買東西',zy:true,sample:true},
+ title:'我會去便利商店',summary:'跟著小安一起出門，學會買東西、排隊和說謝謝。',
+ goals:['能說出便利商店常見物品名稱','能用「我要買＿＿」說出需求','能依步驟排隊、結帳並說謝謝'],
+ characters:'小安：黃色上衣、短黑髮的男孩；媽媽：粉紅上衣、棕色頭髮；店員：綠色制服',
+ pages:[
+  ['今天，我和媽媽出門。\n我們要去便利商店。','ㄐㄧㄣ ㄊㄧㄢ ㄨㄛˇ ㄏㄢˋ ㄇㄚ ˙ㄇㄚ ㄔㄨ ㄇㄣˊ ㄨㄛˇ ˙ㄇㄣ ㄧㄠˋ ㄑㄩˋ ㄅㄧㄢˋ ㄌㄧˋ ㄕㄤ ㄉㄧㄢˋ','小安和媽媽站在家門口，準備出門'],
+  ['便利商店到了。\n門打開了，叮咚！','ㄅㄧㄢˋ ㄌㄧˋ ㄕㄤ ㄉㄧㄢˋ ㄉㄠˋ ˙ㄌㄜ ㄇㄣˊ ㄉㄚˇ ㄎㄞ ˙ㄌㄜ ㄉㄧㄥ ㄉㄨㄥ','小安和媽媽走到便利商店門口，小安舉手很開心'],
+  ['我要買牛奶。\n我拿一瓶牛奶。','ㄨㄛˇ ㄧㄠˋ ㄇㄞˇ ㄋㄧㄡˊ ㄋㄞˇ ㄨㄛˇ ㄋㄚˊ ㄧ ㄆㄧㄥˊ ㄋㄧㄡˊ ㄋㄞˇ','小安在貨架前伸手拿一瓶牛奶'],
+  ['我去排隊。\n我把牛奶放在櫃臺上。','ㄨㄛˇ ㄑㄩˋ ㄆㄞˊ ㄉㄨㄟˋ ㄨㄛˇ ㄅㄚˇ ㄋㄧㄡˊ ㄋㄞˇ ㄈㄤˋ ㄗㄞˋ ㄍㄨㄟˋ ㄊㄞˊ ㄕㄤˋ','小安把牛奶放在櫃臺上，店員站在後面'],
+  ['我付錢，我說：「謝謝！」\n店員說：「謝謝光臨！」','ㄨㄛˇ ㄈㄨˋ ㄑㄧㄢˊ ㄨㄛˇ ㄕㄨㄛ ㄒㄧㄝˋ ˙ㄒㄧㄝ ㄉㄧㄢˋ ㄩㄢˊ ㄕㄨㄛ ㄒㄧㄝˋ ˙ㄒㄧㄝ ㄍㄨㄤ ㄌㄧㄣˊ','小安向店員揮手道謝，旁邊有愛心']
+ ].map((p,i)=>it({text:p[0],zy:p[1],scene:p[2]},SCN[i])),
+ chars:[
+  {char:'買',zy:'ㄇㄞˇ',bushou:'貝',strokes:12,words:[['買東西','ㄇㄞˇ ㄉㄨㄥ ˙ㄒㄧ','提著購物袋',I.bag],['買菜','ㄇㄞˇ ㄘㄞˋ','一籃青菜',I.veg],['買票','ㄇㄞˇ ㄆㄧㄠˋ','一張車票',I.ticket]]},
+  {char:'牛',zy:'ㄋㄧㄡˊ',bushou:'牛',strokes:4,words:[['牛奶','ㄋㄧㄡˊ ㄋㄞˇ','一瓶牛奶',I.milk],['牛肉麵','ㄋㄧㄡˊ ㄖㄡˋ ㄇㄧㄢˋ','一碗牛肉麵',I.noodle],['乳牛','ㄖㄨˇ ㄋㄧㄡˊ','黑白花紋的乳牛',I.cow]]},
+  {char:'店',zy:'ㄉㄧㄢˋ',bushou:'广',strokes:8,words:[['商店','ㄕㄤ ㄉㄧㄢˋ','一間商店',I.shop],['店員','ㄉㄧㄢˋ ㄩㄢˊ','穿制服的店員',I.clerk],['書店','ㄕㄨ ㄉㄧㄢˋ','架上的書',I.books]]}
+ ].map(c=>({...c,on:true,id:uid(),words:c.words.map(w=>it({word:w[0],zy:w[1],pic:w[2]},w[3]))})),
+ vocab:[
+  ['便利商店','ㄅㄧㄢˋ ㄌㄧˋ ㄕㄤ ㄉㄧㄢˋ','可以買吃的、喝的的小商店。','我和媽媽去便利商店。','ㄨㄛˇ ㄏㄢˋ ㄇㄚ ˙ㄇㄚ ㄑㄩˋ ㄅㄧㄢˋ ㄌㄧˋ ㄕㄤ ㄉㄧㄢˋ','便利商店外觀',I.shop],
+  ['牛奶','ㄋㄧㄡˊ ㄋㄞˇ','白白的，可以喝的飲料。','我要買一瓶牛奶。','ㄨㄛˇ ㄧㄠˋ ㄇㄞˇ ㄧ ㄆㄧㄥˊ ㄋㄧㄡˊ ㄋㄞˇ','一瓶牛奶',I.milk],
+  ['排隊','ㄆㄞˊ ㄉㄨㄟˋ','一個接一個站好，等輪到我。','結帳要排隊。','ㄐㄧㄝˊ ㄓㄤˋ ㄧㄠˋ ㄆㄞˊ ㄉㄨㄟˋ','三個人排成一排',I.queue],
+  ['櫃臺','ㄍㄨㄟˋ ㄊㄞˊ','店員收錢的桌子。','我把牛奶放在櫃臺上。','ㄨㄛˇ ㄅㄚˇ ㄋㄧㄡˊ ㄋㄞˇ ㄈㄤˋ ㄗㄞˋ ㄍㄨㄟˋ ㄊㄞˊ ㄕㄤˋ','結帳櫃臺',I.counter],
+  ['付錢','ㄈㄨˋ ㄑㄧㄢˊ','把錢給店員。','我拿錢付錢。','ㄨㄛˇ ㄋㄚˊ ㄑㄧㄢˊ ㄈㄨˋ ㄑㄧㄢˊ','硬幣',I.coins],
+  ['謝謝','ㄒㄧㄝˋ ˙ㄒㄧㄝ','別人幫我，我要說的話。','我對店員說謝謝。','ㄨㄛˇ ㄉㄨㄟˋ ㄉㄧㄢˋ ㄩㄢˊ ㄕㄨㄛ ㄒㄧㄝˋ ˙ㄒㄧㄝ','愛心',I.heart],
+  ['麵包','ㄇㄧㄢˋ ㄅㄠ','用麵粉做的，可以當早餐。','我要買麵包。','ㄨㄛˇ ㄧㄠˋ ㄇㄞˇ ㄇㄧㄢˋ ㄅㄠ','一個麵包',I.bread],
+  ['店員','ㄉㄧㄢˋ ㄩㄢˊ','在店裡工作的人。','店員說謝謝光臨。','ㄉㄧㄢˋ ㄩㄢˊ ㄕㄨㄛ ㄒㄧㄝˋ ˙ㄒㄧㄝ ㄍㄨㄤ ㄌㄧㄣˊ','穿制服的店員',I.clerk]
+ ].map((v,i)=>({...it({word:v[0],zy:v[1],meaning:v[2],example:v[3],ez:v[4],pic:v[5]},v[6]),on:i<6})),
+ patterns:[
+  {pattern:'我要買＿＿。',examples:[['我要買牛奶。','ㄨㄛˇ ㄧㄠˋ ㄇㄞˇ ㄋㄧㄡˊ ㄋㄞˇ','一瓶牛奶',I.milk],['我要買麵包。','ㄨㄛˇ ㄧㄠˋ ㄇㄞˇ ㄇㄧㄢˋ ㄅㄠ','一個麵包',I.bread]]},
+  {pattern:'我把＿＿放在＿＿上。',examples:[['我把牛奶放在櫃臺上。','ㄨㄛˇ ㄅㄚˇ ㄋㄧㄡˊ ㄋㄞˇ ㄈㄤˋ ㄗㄞˋ ㄍㄨㄟˋ ㄊㄞˊ ㄕㄤˋ','櫃臺上有一瓶牛奶',I.counter],['我把書包放在椅子上。','ㄨㄛˇ ㄅㄚˇ ㄕㄨ ㄅㄠ ㄈㄤˋ ㄗㄞˋ ㄧˇ ˙ㄗ ㄕㄤˋ','椅子上放著書包',I.chair]]}
+ ].map(p=>({pattern:p.pattern,examples:p.examples.map(e=>it({text:e[0],zy:e[1],pic:e[2]},e[3]))})),
+ situations:[
+  {situation:'前面有很多人在等結帳。',sz:'ㄑㄧㄢˊ ㄇㄧㄢˋ ㄧㄡˇ ㄏㄣˇ ㄉㄨㄛ ㄖㄣˊ ㄗㄞˋ ㄉㄥˇ ㄐㄧㄝˊ ㄓㄤˋ',question:'我要怎麼做？',qz:'ㄨㄛˇ ㄧㄠˋ ㄗㄣˇ ˙ㄇㄜ ㄗㄨㄛˋ',answer:0,tip:'先找到隊伍的最後一個人，站在他後面。',
+   choices:[['排在最後面','ㄆㄞˊ ㄗㄞˋ ㄗㄨㄟˋ ㄏㄡˋ ㄇㄧㄢˋ','排隊',I.queue],['擠到最前面','ㄐㄧˇ ㄉㄠˋ ㄗㄨㄟˋ ㄑㄧㄢˊ ㄇㄧㄢˋ','推擠別人',I.push],['放下東西走掉','ㄈㄤˋ ㄒㄧㄚˋ ㄉㄨㄥ ˙ㄒㄧ ㄗㄡˇ ㄉㄧㄠˋ','轉身走掉',I.leave]]},
+  {situation:'店員把找的錢給我。',sz:'ㄉㄧㄢˋ ㄩㄢˊ ㄅㄚˇ ㄓㄠˇ ˙ㄉㄜ ㄑㄧㄢˊ ㄍㄟˇ ㄨㄛˇ',question:'我要說什麼？',qz:'ㄨㄛˇ ㄧㄠˋ ㄕㄨㄛ ㄕㄣˊ ˙ㄇㄜ',answer:0,tip:'看著店員，說「謝謝」。',
+   choices:[['謝謝','ㄒㄧㄝˋ ˙ㄒㄧㄝ','愛心',I.heart],['不要','ㄅㄨˋ ㄧㄠˋ','禁止符號',I.no],['快一點','ㄎㄨㄞˋ ㄧ ㄉㄧㄢˇ','時鐘',I.clock]]},
+  {situation:'我找不到牛奶。',sz:'ㄨㄛˇ ㄓㄠˇ ㄅㄨˋ ㄉㄠˋ ㄋㄧㄡˊ ㄋㄞˇ',question:'我可以怎麼做？',qz:'ㄨㄛˇ ㄎㄜˇ ㄧˇ ㄗㄣˇ ˙ㄇㄜ ㄗㄨㄛˋ',answer:0,tip:'練習說「請問牛奶在哪裡？」',
+   choices:[['問店員','ㄨㄣˋ ㄉㄧㄢˋ ㄩㄢˊ','舉手問問題',I.ask],['在店裡大哭','ㄗㄞˋ ㄉㄧㄢˋ ㄌㄧˇ ㄉㄚˋ ㄎㄨ','哭泣的臉',I.cry],['自己跑回家','ㄗˋ ㄐㄧˇ ㄆㄠˇ ㄏㄨㄟˊ ㄐㄧㄚ','房子',I.home]]}
+ ].map(s=>({...s,choices:s.choices.map(c=>it({text:c[0],zy:c[1],pic:c[2]},c[3]))})),
+ activities:['用教室角落布置「小小便利商店」，輪流當店員和客人。','實地到學校附近便利商店練習購買一樣東西。','用圖卡排出「拿東西→排隊→付錢→說謝謝」的順序。'],
+ teacher:['重度學生可改用圖卡指認：老師唸句子，學生指出對的圖。','說說看先由老師示範，再讓學生看圖替換一個語詞。','生字筆畫與部首請老師再核對一次。']};
+ b.pics=pics;return b}
+
+/* ---------- state ---------- */
+const FIELDS=['subject','grade','topic','goals','story','wantC','wantV','extra','np','nv','nc'];
+let book=null;
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d&&d.book&&Array.isArray(d.book.pages)&&d.book.pics)book=d.book;if(d&&d.form)fillForm(d.form)}catch(e){}
+if(!book){book=sampleBook();fillForm({subject:'國語',grade:'國小中年級',topic:book.meta.topic,goals:book.goals.join('\n'),level:'中度',wantC:'買 牛 店'})}
+let saveT;
+function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{localStorage.setItem(KEY,JSON.stringify({book,form:readForm()}))}catch(e){}},500)}
+function readForm(){const f={};for(const k of FIELDS)f[k]=$('#'+k).value.trim();f.level=($('input[name=level]:checked')||{}).value||'中度';f.draw={};for(const c of $$('[data-d]'))f.draw[c.dataset.d]=c.checked;f.eco=$('#eco').checked;return f}
+function fillForm(f){if(!f)return;for(const k of FIELDS)if(f[k]!=null&&f[k]!=='')$('#'+k).value=f[k];if(f.level){const r=$(`input[name=level][value="${f.level}"]`);if(r)r.checked=true}if(f.draw)for(const c of $$('[data-d]'))if(f.draw[c.dataset.d]!=null)c.checked=f.draw[c.dataset.d];if(f.eco!=null)$('#eco').checked=f.eco}
+$('#presets').innerHTML=PRESETS.map((p,i)=>`<button type="button" class="chip" data-i="${i}">${esc(p.t)}</button>`).join('');
+$('#presets').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;const p=PRESETS[+b.dataset.i];$('#topic').value=p.t;$('#subject').value=p.s;$('#goals').value=p.g;$('#wantC').value=p.c;save()});
+$('#f').addEventListener('input',()=>{save();estimate()});
+const status=(m,err)=>{const s=$('#st');s.textContent=m||'';s.className='status'+(err?' err':'')};
+const get=k=>k.split('.').reduce((o,p)=>o==null?o:o[p],book);
+function setPath(k,v){const ps=k.split('.');const o=ps.slice(0,-1).reduce((o,p)=>o==null?o:o[p],book);if(o!=null)o[ps[ps.length-1]]=v}
+
+/* ---------- rendering ---------- */
+const PH=s=>s==='i'?IC('<g fill="none" stroke="#d8ccae" stroke-width="6" stroke-linecap="round"><path d="M50 140l34-40 28 28 22-20 26 32"/><circle cx="130" cy="70" r="12"/></g>','#f6f1e3'):svgw('<rect width="480" height="300" fill="#f6f1e3"/><g fill="none" stroke="#d8ccae" stroke-width="6" stroke-linecap="round"><path d="M150 200l60-70 50 50 40-35 50 55"/><circle cx="320" cy="100" r="20"/></g>');
+const uri=(s,kind)=>s&&s.startsWith('data:')?s:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s||PH(kind));
+const pic=(o,kind,cls='')=>`<img class="${cls}" data-pic="${o.id}" data-kind="${kind}" alt="${esc(o.pic||o.scene||'')}" src="${uri(book.pics[o.id],kind)}">`;
+function zyHTML(text,zy){const tk=String(zy||'').trim().split(/\s+/).filter(Boolean);let k=0,h='';
+ for(const ch of String(text||'')){if(ch==='\n'){h+='<br>';continue}
+  if(HAN.test(ch)&&k<tk.length){let t=tk[k++],lt=false,tn='';if(t[0]==='˙'){lt=true;t=t.slice(1)}if(/[ˊˇˋ]$/.test(t)){tn=t.slice(-1);t=t.slice(0,-1)}
+   h+=`<span class="zc">${esc(ch)}<span class="zy">${lt?'<i class="lt">˙</i>':''}<span class="sy">${[...t].map(s=>`<b>${esc(s)}</b>`).join('')}</span>${tn?`<i class="tn">${tn}</i>`:''}</span></span>`}
+  else h+=esc(ch)}return h}
+const ed=(k,t,cls='')=>`<span class="${cls}" contenteditable="true" spellcheck="false" data-k="${k}">${esc(t)}</span>`;
+const zt=(k,zk,cls='')=>book.meta.zy&&get(zk)?`<span class="${cls}">${zyHTML(get(k),get(zk))}</span>`:ed(k,get(k),cls);
+const labels=()=>book.meta.subject==='國語'?{st:'課文',c:'生字',v:'語詞',p:'說說看',s:'情境練習'}:{st:'情境故事',c:'生字',v:'重要詞彙',p:'說說看',s:'情境練習'};
+const NAME='<span class="name">姓名：＿＿＿＿＿　日期：＿＿＿＿</span>';
+const chunk=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r};
+const onIdx=a=>a.map((x,i)=>[x,i]).filter(([x])=>x.on!==false);
+function render(){
+ const L=labels(),b=book;let n=0;
+ const pg=(inner,cls='')=>`<div class="pw"><div class="page ${cls}">${inner}<div class="pfoot">${esc(b.title)}　${++n}</div></div></div>`;
+ const head=(t,extra='')=>`<div class="ptag"><span>${t}</span>${NAME}</div><div class="h"><i></i>${t}${extra}</div>`;
+ let h=b.pages[0]?pg(`<div class="top"><div class="kick">${esc(b.meta.subject)}・${esc(b.meta.grade)}・${esc(b.meta.level)}</div><h2>${ed('title',b.title)}</h2><div class="sum">${ed('summary',b.summary)}</div></div>
+  <div class="mid">${pic(b.pages[0],'s','ill')}</div><div class="goal"><b>學習目標</b><ol>${b.goals.map((g,i)=>`<li>${ed('goals.'+i,g)}</li>`).join('')}</ol></div>`,'cover'):'';
+ h+=b.pages.map((p,i)=>pg(`<div class="ptag"><span>${L.st}</span><span>${i+1} / ${b.pages.length}</span></div>${pic(p,'s','ill')}<div class="txt">${zt(`pages.${i}.text`,`pages.${i}.zy`)}</div>`,'story')).join('');
+ h+=chunk(onIdx(b.chars),3).map(g=>pg(head(L.c)+g.map(([c,i])=>`<div class="crow"><div><div class="big">${ed(`chars.${i}.char`,c.char)}</div><div class="cmeta">${b.meta.zy?`<span class="cz">${esc(c.zy)}</span><br>`:''}部首 ${ed(`chars.${i}.bushou`,c.bushou)}・${ed(`chars.${i}.strokes`,c.strokes)} 畫</div></div>
+  <div class="wcards">${c.words.map((w,j)=>`<div class="wc">${pic(w,'i')}${zt(`chars.${i}.words.${j}.word`,`chars.${i}.words.${j}.zy`,'w')}</div>`).join('')}</div>
+  <div class="prac"><em>寫寫看</em>${[0,1,2,3,4,5,6,7].map(k=>`<span>${k<2?esc(c.char):''}</span>`).join('')}</div></div>`).join(''))).join('');
+ h+=chunk(onIdx(b.vocab),6).map(g=>pg(head(L.v)+`<div class="vgrid">${g.map(([v,i])=>`<div class="vc">${pic(v,'i')}<div>${zt(`vocab.${i}.word`,`vocab.${i}.zy`,'w')}${ed(`vocab.${i}.meaning`,v.meaning,'m')}</div><div class="e">例：${zt(`vocab.${i}.example`,`vocab.${i}.ez`)}</div></div>`).join('')}</div>`)).join('');
+ h+=chunk(b.patterns.map((p,i)=>[p,i]),2).map(g=>pg(head(L.p,'<small>（看圖說說看）</small>')+g.map(([p,i])=>`<div class="pat"><div class="p">${ed(`patterns.${i}.pattern`,p.pattern)}</div>${p.examples.map((x,j)=>`<div class="ex">${pic(x,'i')}${zt(`patterns.${i}.examples.${j}.text`,`patterns.${i}.examples.${j}.zy`,'s')}</div>`).join('')}<div class="mine">換我說說看：<span class="line"></span></div></div>`).join(''))).join('');
+ h+=chunk(b.situations.map((s,i)=>[s,i]),3).map(g=>pg(head(L.s,'<small>（把對的圈起來）</small>')+g.map(([s,i])=>`<div class="sit"><div class="q1">${i+1}. ${zt(`situations.${i}.situation`,`situations.${i}.sz`)}</div><div class="q2">${zt(`situations.${i}.question`,`situations.${i}.qz`)}</div><div class="chs">${s.choices.map((c,j)=>`<div class="chc">${pic(c,'i')}${zt(`situations.${i}.choices.${j}.text`,`situations.${i}.choices.${j}.zy`,'c')}</div>`).join('')}</div></div>`).join(''))).join('');
+ h+=pg(`<div class="ptag"><span>教師手冊</span><span>${esc(b.meta.topic)}</span></div><div class="h"><i></i>給老師</div><div class="teach">
+  <h3>教學目標</h3><ol>${b.goals.map(g=>`<li>${esc(g)}</li>`).join('')}</ol>
+  <h3>本課生字與語詞</h3><p style="margin:0">生字：${onIdx(b.chars).map(([c])=>esc(c.char)).join('、')}<br>語詞：${onIdx(b.vocab).map(([v])=>esc(v.word)).join('、')}</p>
+  <h3>延伸活動</h3><ul>${b.activities.map((a,i)=>`<li>${ed('activities.'+i,a)}</li>`).join('')}</ul>
+  <h3>教學提示與調整</h3><ul>${b.teacher.map((a,i)=>`<li>${ed('teacher.'+i,a)}</li>`).join('')}</ul>
+  <h3>情境練習參考答案</h3><ol>${b.situations.map((s,i)=>`<li>${esc((s.choices[s.answer]||{}).text||'')}　<span style="color:#6b6275">${ed(`situations.${i}.tip`,s.tip)}</span></li>`).join('')}</ol>
+  <h3>角色設定（插圖用）</h3><p style="margin:0">${ed('characters',b.characters)}</p></div>`);
+ $('#book').innerHTML=h;
+ $('#bt').firstChild.textContent=b.title||'教材預覽';
+ $('#bs').textContent=(b.meta.sample?'範例教材・':'')+`共 ${n} 頁・點文字可修改${b.meta.zy?'（請先關閉注音）':''}・點圖片可重畫或換照片`;
+ $('#zyOn').checked=!!b.meta.zy;
+ renderPick();fit()}
+function renderPick(){const b=book;
+ $('#pick').innerHTML=`<h2><i>5</i>挑選生字與語詞</h2><p class="hint">點一下加入或移出教材；也可以自己新增，AI 會補上注音、語詞和圖片。</p>
+ <label class="f">生字</label><div class="chips">${b.chars.map((c,i)=>`<button type="button" class="pk" data-t="chars" data-i="${i}" aria-pressed="${c.on!==false}">${esc(c.char)}</button>`).join('')}</div>
+ <div class="add"><input type="text" id="addC" maxlength="1" placeholder="新增一個生字" aria-label="新增生字"><button class="btn ghost" type="button" id="addCb">加入</button></div>
+ <label class="f">語詞</label><div class="chips">${b.vocab.map((v,i)=>`<button type="button" class="pk" data-t="vocab" data-i="${i}" aria-pressed="${v.on!==false}">${esc(v.word)}</button>`).join('')}</div>
+ <div class="add"><input type="text" id="addV" placeholder="新增一個語詞" aria-label="新增語詞"><button class="btn ghost" type="button" id="addVb">加入</button></div>`}
+function fit(){const w=$('#book .pw');if(w)$('#book').style.setProperty('--s',w.clientWidth/794)}
+const ro=new ResizeObserver(fit);ro.observe($('#book'));
+$('#book').addEventListener('input',e=>{const el=e.target.closest('[data-k]');if(!el)return;setPath(el.dataset.k,el.innerText.replace(/\n$/,''));book.meta.sample=false;save()});
+$('#pick').addEventListener('click',e=>{const b=e.target.closest('.pk');if(b){const it=book[b.dataset.t][+b.dataset.i];it.on=it.on===false;render();save();return}
+ if(e.target.id==='addVb')addItem('vocab',$('#addV').value.trim());if(e.target.id==='addCb')addItem('chars',$('#addC').value.trim())});
+$('#pick').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='addV'||e.target.id==='addC')){e.preventDefault();addItem(e.target.id==='addV'?'vocab':'chars',e.target.value.trim())}});
+$('#zyOn').addEventListener('change',async e=>{book.meta.zy=e.target.checked;render();save();if(book.meta.zy)await refreshZy()});
+
+/* ---------- AI ---------- */
+let samp;
+async function getSample(){if(samp)return samp;try{samp=window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){samp=null}return samp}
+async function askJSON(prompt){const sm=await getSample();if(!sm)throw{code:'none'};
+ try{return await sm.json(prompt,{modelTier:'default'})}catch(err){if(err&&['not_granted','rate_limited'].includes(err.code))throw err;const r=await sm(prompt,{modelTier:'default'});const m=String(r.text||'').match(/[\[{][\s\S]*[\]}]/);if(!m)throw{message:'AI 回覆格式不正確'};return JSON.parse(m[0])}}
+function parseJSON(t){const m=String(t||'').match(/[\[{][\s\S]*[\]}]/);if(!m)throw{message:'格式不正確'};return JSON.parse(m[0])}
+const errMsg=err=>err&&err.code==='none'?'這個帳號在這個頁面不能直接用 AI，請改用「複製貼上模式」。':err&&err.code==='rate_limited'?'使用太頻繁，請稍等一下再試。':err&&err.code==='not_granted'?'需要允許此頁使用 Claude 才能生成。':'發生錯誤：'+((err&&err.message)||'請再試一次');
+const LV={'輕度':'句子 10–18 字，可有簡單連接詞（因為、所以、然後）','中度':'每句 5–10 字，句型固定且重複出現，用具體常見語詞','重度':'每句 2–6 字，高度重複同一句型，只用最具體的名詞與動詞，每頁一個重點'};
+const ZYRULE='注音規則（zy、ez、sz、qz 欄位）：對應文字中「每一個國字」依序標一組注音符號，組與組用半形空格分開；標點、數字、英文不標；一聲不標調，二三四聲符號放在該組最後，輕聲把 ˙ 放在該組最前面；破音字依語境；「一」「不」標本調。';
+const PICRULE='pic：用一句話描述一張「圖卡」要畫的具體畫面（單一物品或一個清楚動作），讓學生一看就懂，例如「一支藍色牙刷」「牙醫幫小朋友檢查牙齒」。';
+function buildPrompt(f){const kor=f.subject==='國語',lines=f.story?f.story.split('\n').map(s=>s.trim()).filter(Boolean):null;
+ const wc=f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)):[],wv=f.wantV?f.wantV.split(/[\s,，、]+/).filter(Boolean):[];
+ return `你是台灣特殊教育班（集中式特教班）的資深教師與教材編寫者。請依下列資訊編寫一課自編教材，用台灣繁體中文與台灣日常用語。
+
+科目：${f.subject}
+主題：${f.topic}
+教學目標：
+${f.goals}
+學生程度：${f.level}（${LV[f.level]}）
+年段：${f.grade}
+${f.extra?'老師的其他需求：'+f.extra:''}
+
+【課文】${lines?`老師已寫好課文，共 ${lines.length} 頁。pages 必須依序逐字使用下面每一行當作 text，不可改字，只要補上 zy 和 scene：\n${lines.map((l,i)=>`第${i+1}頁：${l}`).join('\n')}`:`請寫 ${f.np} 頁。${kor?'寫成「繪本式」小故事：有主角、有情節、生活化，每頁 1–3 句，句型重複、有節奏感。':'寫成「社會性故事／情境繪本」：以第一人稱「我」敘述，一頁一個步驟或情境，具體說明要做什麼，語氣正向。'}句子長度符合學生程度，換行用 \\n。`}
+每頁的 scene 用一兩句具體描述插圖畫面（誰、在哪裡、在做什麼、有什麼東西）。
+
+【生字 chars】${wc.length?`生字必須依序是：${wc.join('、')}，不要增加。`:`從課文挑選 ${+f.nc+1} 個適合的生字（最後 1 個是備選）。`}每個生字附 zy、部首 bushou、筆畫數 strokes（數字），並搭配「剛好 3 個」含有該生字、生活中常見、能畫成圖的具體語詞 words（例：生字「牙」→ 牙醫、牙齒、牙刷），每個語詞附 zy 與 pic。
+
+【語詞 vocab】${wv.length?`必須包含老師指定的語詞（放在最前面）：${wv.join('、')}。`:''}共給 ${Math.max(+f.nv,wv.length)+2} 個（前 ${Math.max(+f.nv,wv.length)} 個最重要，最後 2 個是備選），從課文和主題挑選。每個附 zy、口語具體的解釋 meaning、貼近本課情境的例句 example 與例句注音 ez、pic。
+
+【說說看 patterns】2 個句型，用「＿＿」表示可替換的空格；每個句型 2 個例句 examples，每句附 zy 與 pic（畫出句子內容，讓孩子看圖就能說出這句話）。
+
+【情境練習 situations】3 題，貼近學生真實生活。situation 與 sz、question 與 qz；choices 剛好 3 個選項（只有一個最適當），每個選項 text 要短（2–7 字），附 zy 與 pic（畫出這個選項的行為，讓孩子看圖就能選）；answer 是正確選項索引（從 0 開始）；tip 寫老師引導時可用的話。
+
+characters：一句話描述主要人物外觀（髮型、衣服顏色），讓插圖人物一致。
+activities：3 個延伸活動；teacher：3 條教學提示（含不同程度學生的調整）。
+${ZYRULE}
+${PICRULE}
+
+只輸出 JSON，不要任何其他文字，格式：
+{"title":"","summary":"","goals":[""],"characters":"","pages":[{"text":"","zy":"","scene":""}],"chars":[{"char":"","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":""}]}],"vocab":[{"word":"","zy":"","meaning":"","example":"","ez":"","pic":""}],"patterns":[{"pattern":"","examples":[{"text":"","zy":"","pic":""}]}],"situations":[{"situation":"","sz":"","question":"","qz":"","choices":[{"text":"","zy":"","pic":""}],"answer":0,"tip":""}],"activities":[""],"teacher":[""]}`}
+const S=v=>typeof v==='string'?v:(v==null?'':String(v)),A=v=>Array.isArray(v)?v:[];
+const nWord=w=>({id:uid(),word:S(w&&w.word),zy:S(w&&w.zy),pic:S(w&&w.pic)});
+const nChar=(c,on=true)=>({id:uid(),on,char:S(c.char).slice(0,1),zy:S(c.zy),bushou:S(c.bushou),strokes:S(c.strokes),words:A(c.words).slice(0,3).map(nWord)});
+const nVocab=(v,on=true)=>({id:uid(),on,word:S(v.word),zy:S(v.zy),meaning:S(v.meaning),example:S(v.example),ez:S(v.ez),pic:S(v.pic)});
+function normalize(d,f){const lines=f.story?f.story.split('\n').map(s=>s.trim()).filter(Boolean):null;
+ let pages=A(d.pages).map(p=>({id:uid(),text:S(p&&p.text),zy:S(p&&p.zy),scene:S(p&&p.scene)}));
+ if(lines)pages=lines.map((t,i)=>({id:uid(),text:t,zy:pages[i]&&pages[i].text===t?pages[i].zy:(pages[i]?pages[i].zy:''),scene:pages[i]?pages[i].scene:t}));
+ pages=pages.filter(p=>p.text);
+ const wc=f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)).length:0,nc=wc||+f.nc,nv=Math.max(+f.nv,f.wantV?f.wantV.split(/[\s,，、]+/).filter(Boolean).length:0);
+ return{meta:{subject:f.subject,level:f.level,grade:f.grade,topic:f.topic,zy:book?book.meta.zy:true},title:S(d.title)||f.topic,summary:S(d.summary),
+  goals:A(d.goals).map(S).filter(Boolean).length?A(d.goals).map(S):f.goals.split('\n').filter(Boolean),characters:S(d.characters),pages,
+  chars:A(d.chars).map((c,i)=>nChar(c,i<nc)),vocab:A(d.vocab).map((v,i)=>nVocab(v,i<nv)),
+  patterns:A(d.patterns).map(p=>({pattern:S(p.pattern),examples:A(p.examples).map(e=>({id:uid(),text:S(e.text),zy:S(e.zy),pic:S(e.pic)}))})),
+  situations:A(d.situations).map(q=>({situation:S(q.situation),sz:S(q.sz),question:S(q.question),qz:S(q.qz),choices:A(q.choices).map(c=>({id:uid(),text:S(c.text),zy:S(c.zy),pic:S(c.pic)})),answer:Number.isInteger(q.answer)?q.answer:0,tip:S(q.tip)})),
+  activities:A(d.activities).map(S),teacher:A(d.teacher).map(S),pics:{}}}
+let busy=false;
+function setBusy(v){busy=v;for(const id of['#gen','#fill','#pdf','#doc','#dRe'])$(id).disabled=v}
+let tick;
+$('#f').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;
+ const f=readForm();if(!f.topic){status('請先輸入主題',1);$('#topic').focus();return}
+ if(!f.goals){status('請輸入至少一個教學目標',1);$('#goals').focus();return}
+ if(!(await getSample())){status('');openMan();return}
+ setBusy(true);const t0=Date.now();status('正在編寫課文、生字、語詞與練習⋯');
+ tick=setInterval(()=>status(`正在編寫課文、生字、語詞與練習⋯ ${Math.round((Date.now()-t0)/1000)} 秒（約需 1–2 分鐘）`),1000);
+ try{const d=await askJSON(buildPrompt(f));clearInterval(tick);const nb=normalize(d||{},f);if(!nb.pages.length)throw{message:'沒有產生課文，請再試一次'};
+  book=nb;render();save();status('文字完成！');window.scrollTo({top:$('.desk').offsetTop,behavior:'smooth'});
+  setBusy(false);if(Object.values(f.draw).some(Boolean))await drawJobs(jobs(true,f.draw));
+ }catch(err){status(errMsg(err),1)}finally{clearInterval(tick);setBusy(false)}});
+
+/* zhuyin refresh for edited text */
+function zyPairs(){const b=book,p=[];const add=(t,z)=>p.push({t,z});
+ b.pages.forEach((_,i)=>add(`pages.${i}.text`,`pages.${i}.zy`));
+ onIdx(b.chars).forEach(([c,i])=>{add(`chars.${i}.char`,`chars.${i}.zy`);c.words.forEach((_,j)=>add(`chars.${i}.words.${j}.word`,`chars.${i}.words.${j}.zy`))});
+ onIdx(b.vocab).forEach(([v,i])=>{add(`vocab.${i}.word`,`vocab.${i}.zy`);add(`vocab.${i}.example`,`vocab.${i}.ez`)});
+ b.patterns.forEach((pt,i)=>pt.examples.forEach((_,j)=>add(`patterns.${i}.examples.${j}.text`,`patterns.${i}.examples.${j}.zy`)));
+ b.situations.forEach((s,i)=>{add(`situations.${i}.situation`,`situations.${i}.sz`);add(`situations.${i}.question`,`situations.${i}.qz`);s.choices.forEach((_,j)=>add(`situations.${i}.choices.${j}.text`,`situations.${i}.choices.${j}.zy`))});
+ return p}
+const hanN=s=>[...String(s||'')].filter(c=>HAN.test(c)).length,zyN=s=>String(s||'').trim().split(/\s+/).filter(Boolean).length;
+const zyPrompt=g=>`請幫下列每段台灣繁體中文文字標注音。${ZYRULE}\n只輸出 JSON 陣列：[{"k":"編號","zy":"注音"}]\n${JSON.stringify(g.map(p=>({k:p.z,text:get(p.t)})))}`;
+async function refreshZy(){const bad=zyPairs().filter(p=>hanN(get(p.t))!==zyN(get(p.z)));if(!bad.length||busy)return;
+ if(!(await getSample())){openMan({kind:'zy',prompt:zyPrompt(bad),label:`複製「更新 ${bad.length} 段注音」指令，開啟 AI`,note:'你改過的文字需要重新標注音。'});return}
+ setBusy(true);status(`正在更新 ${bad.length} 段文字的注音⋯`);
+ try{for(const g of chunk(bad,30)){const r=await askJSON(zyPrompt(g));
+   for(const x of A(r))if(x&&g.some(p=>p.z===x.k))setPath(x.k,S(x.zy))}
+  render();save();status('注音已更新')}catch(err){status(errMsg(err),1)}finally{setBusy(false)}}
+
+/* add vocab / char */
+const vocabPrompt=(f,val)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增語詞「${val}」。請給 zy、口語具體的解釋 meaning、貼近本課情境的例句 example 與例句注音 ez、pic。\n${ZYRULE}\n${PICRULE}\n只輸出 JSON：{"word":"${val}","zy":"","meaning":"","example":"","ez":"","pic":""}`;
+const charPrompt=(f,ch)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增生字「${ch}」。請給生字注音 zy、部首 bushou、筆畫數 strokes，並搭配剛好 3 個含有「${ch}」、生活中常見、能畫成圖的具體語詞 words，每個附 zy 與 pic。\n${ZYRULE}\n${PICRULE}\n只輸出 JSON：{"char":"${ch}","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":""}]}`;
+async function addItem(t,val){if(busy||!val)return;const f=readForm();
+ if(!(await getSample())){if(t==='vocab')openMan({kind:'vocab',val,prompt:vocabPrompt(f,val),label:`複製「新增語詞：${val}」指令，開啟 AI`});
+  else{const ch=[...val].find(c=>HAN.test(c));if(!ch){status('請輸入一個國字',1);return}openMan({kind:'chars',val:ch,prompt:charPrompt(f,ch),label:`複製「新增生字：${ch}」指令，開啟 AI`})}return}
+ setBusy(true);status(`正在加入「${val}」⋯`);
+ try{let it;
+  if(t==='vocab'){const d=await askJSON(vocabPrompt(f,val));it=nVocab({...d,word:val});book.vocab.push(it);render();save();await drawJobs([{ids:[it.id],kind:'i',desc:it.pic||val}])}
+  else{const ch=[...val].find(c=>HAN.test(c));if(!ch)throw{message:'請輸入一個國字'};
+   const d=await askJSON(charPrompt(f,ch));
+   it=nChar({...d,char:ch});book.chars.push(it);render();save();await drawJobs(it.words.map(w=>({ids:[w.id],kind:'i',desc:w.pic||w.word})))}
+  status(`已加入「${val}」`)}catch(err){status(errMsg(err),1)}finally{setBusy(false)}}
+
+/* pictures */
+const ALL={s:1,c:1,v:1,p:1,x:1};
+function jobs(missingOnly,parts=ALL,dedupe=$('#eco').checked){const b=book,map=new Map(),out=[];
+ const add=(o,kind,desc)=>{if(missingOnly&&b.pics[o.id])return;const key=kind+'|'+String(desc).trim();
+  if(dedupe&&map.has(key)){map.get(key).ids.push(o.id);return}const j={ids:[o.id],kind,desc};map.set(key,j);out.push(j)};
+ if(parts.s)b.pages.forEach(p=>add(p,'s',p.scene||p.text));
+ if(parts.c)onIdx(b.chars).forEach(([c])=>c.words.forEach(w=>add(w,'i',w.pic||w.word)));
+ if(parts.v)onIdx(b.vocab).forEach(([v])=>add(v,'i',v.pic||v.word));
+ if(parts.p)b.patterns.forEach(p=>p.examples.forEach(x=>add(x,'i',x.pic||x.text)));
+ if(parts.x)b.situations.forEach(s=>s.choices.forEach(c=>add(c,'i',c.pic||c.text)));
+ if(dedupe&&missingOnly)for(const j of out){const have=Object.keys(b.pics).find(id=>{const [o,k]=findItem(id);return o&&b.pics[id]&&(k==='scene'?'s':'i')===j.kind&&String(o[k]||o.text||o.word).trim()===String(j.desc).trim()});if(have)j.reuse=have}
+ return out}
+const plan=list=>{const eco=$('#eco').checked,sc=list.filter(j=>j.kind==='s'&&!j.reuse),ic=list.filter(j=>j.kind==='i'&&!j.reuse);
+ return{tasks:[...chunk(sc,eco?2:1),...chunk(ic,eco?10:5)],n:sc.length+ic.length,reuse:list.filter(j=>j.reuse).length}};
+function estimate(){const f=readForm(),d=f.draw,hosted=!!(window.claude&&window.claude.use),eco=hosted&&f.eco;$('#ecoL').hidden=!hosted;
+ const lines=f.story?f.story.split('\n').filter(x=>x.trim()).length:+f.np,nc=(f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)).length:0)||+f.nc;
+ let sc=d.s?lines:0,ic=(d.c?nc*3:0)+(d.v?+f.nv:0)+(d.p?4:0)+(d.x?9:0);if(eco)ic=Math.round(ic*.8);
+ const req=Math.ceil(sc/(eco?2:1))+Math.ceil(ic/(eco?10:5));
+ $('#est').textContent=!hosted?(sc+ic?`文字貼 1 次；圖片約 ${sc+ic} 張，分 ${Math.ceil((sc+ic)/8)} 組貼給 AI`:'只做文字，貼 1 次；圖片可上傳自己的照片'):sc+ic?`預計畫約 ${sc+ic} 張圖，約 ${1+req} 次 AI 請求（含 1 次文字生成）${eco?'・省額度':''}`:'只生成文字，1 次 AI 請求；圖片可之後點開來畫或上傳照片'}
+function cleanSvg(t){const m=String(t||'').match(/<svg[\s\S]*?<\/svg>/i);if(!m)return'';
+ const doc=new DOMParser().parseFromString(m[0],'image/svg+xml');const r=doc.documentElement;
+ if(!r||r.nodeName.toLowerCase()!=='svg'||doc.getElementsByTagName('parsererror').length)return'';
+ for(const el of [...r.querySelectorAll('script,foreignObject,image,iframe,a,audio,video,text')])el.remove();
+ for(const el of [r,...r.querySelectorAll('*')])for(const at of [...el.attributes]){const n=at.name.toLowerCase();
+  if(n.startsWith('on')||((n==='href'||n==='xlink:href')&&!at.value.startsWith('#')))el.removeAttribute(at.name)}
+ r.removeAttribute('width');r.removeAttribute('height');r.setAttribute('preserveAspectRatio','xMidYMid slice');r.setAttribute('xmlns','http://www.w3.org/2000/svg');
+ return new XMLSerializer().serializeToString(r)}
+const STYLE=`Style: flat, warm children's picture-book art for a special-education class in Taiwan. Soft bright colours, rounded friendly shapes, one large clear main subject, simple uncluttered background. People have big round heads, dot eyes, rosy cheeks, smiles. No text, letters or numbers anywhere. No <image>, <script>, <foreignObject>, <text>, external links, filters or fonts.`;
+const scenePrompt=j=>`Draw one picture-book illustration as SVG.\nScene: ${j.desc}\nCharacters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\n${STYLE}\nviewBox="0 0 480 300", xmlns="http://www.w3.org/2000/svg". Paint a full background first. About 30–90 shapes.\nOutput ONLY the SVG code, starting with <svg and ending with </svg>.`;
+const scenesPrompt=g=>`Draw ${g.length} picture-book illustrations as separate SVGs.\nCharacters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\n${STYLE}\nEach SVG: viewBox="0 0 480 300", xmlns="http://www.w3.org/2000/svg", full background first, 30–80 shapes.\nScenes:\n${g.map(j=>`${j.ids[0]}: ${j.desc}`).join('\n')}\nOutput format, nothing else — for each scene a line "=== id ===" then its SVG.`;
+const iconPrompt=g=>`Draw ${g.length} picture-card icons as separate SVGs, for a Chinese vocabulary lesson for children with special needs. Each card must show its meaning so clearly that a child can name it just by looking.\n${STYLE}\nEach SVG: viewBox="0 0 200 200", xmlns="http://www.w3.org/2000/svg", a soft light full-square background, the subject large and centred, 15–50 shapes. Main characters if people appear: ${book.characters||'a friendly Taiwanese child'}.\nCards:\n${g.map(j=>`${j.ids[0]}: ${j.desc}`).join('\n')}\nOutput format, nothing else — for each card a line "=== id ===" then its SVG.`;
+async function drawJobs(list){if(!list.length)return;const sm=await getSample();if(!sm){status(errMsg({code:'none'}),1);return}
+ const eco=$('#eco').checked,was=busy;setBusy(true);let done=0,stop=false;
+ const apply=(ids,svg)=>{for(const id of ids){if(svg)book.pics[id]=svg;for(const im of $$(`img[data-pic="${id}"]`)){im.src=uri(book.pics[id],im.dataset.kind);im.style.opacity=1}}if(svg)save()};
+ for(const j of list)if(j.reuse)apply(j.ids,book.pics[j.reuse]);
+ const {tasks,n}=plan(list);const total=n;if(!total){setBusy(was);status('圖片已全部完成');return}
+ status(`正在畫圖 0 / ${total}（${tasks.length} 次請求）⋯`);
+ for(const t of tasks)for(const j of t)for(const id of j.ids)for(const im of $$(`img[data-pic="${id}"]`))im.style.opacity=.4;
+ const worker=async()=>{while(tasks.length&&!stop){const g=tasks.shift();
+  try{let text;
+   if(g.length===1&&g[0].kind==='s'){text=(await sm(scenePrompt(g[0]),{modelTier:'default'})).text;apply(g[0].ids,cleanSvg(text))}
+   else{const r=await sm(g[0].kind==='s'?scenesPrompt(g):iconPrompt(g),{modelTier:eco&&g[0].kind==='i'?'quick':'default'});
+    const parts=String(r.text||'').split(/===\s*([\w-]+)\s*===/);
+    for(let k=1;k<parts.length;k+=2){const j=g.find(j=>j.ids[0]===parts[k]);if(j)apply(j.ids,cleanSvg(parts[k+1]))}
+    for(const j of g)apply(j.ids,'')}}
+  catch(err){if(err&&['rate_limited','not_granted'].includes(err.code))stop=err.code;for(const j of g)apply(j.ids,'')}
+  done+=g.length;status(`正在畫圖 ${done} / ${total}⋯`)}};
+ await Promise.all(eco?[worker(),worker()]:[worker(),worker(),worker()]);setBusy(was);
+ const miss=list.filter(j=>!book.pics[j.ids[0]]).length;
+ status(stop==='rate_limited'?'已達使用上限或太頻繁，請稍後再按「補畫缺少的圖」。':stop?errMsg({code:stop}):miss?`完成，但有 ${miss} 張沒畫成功，可按「補畫缺少的圖」。`:'全部完成！可以修改，或下載 PDF／Word。',!!(stop||miss))}
+$('#fill').addEventListener('click',async()=>{if(busy)return;const j=jobs(true);if(!j.length){status('所有圖片都已完成');return}if(!(await getSample())){openMan();mSt('圖片請用第 ③ 步：按組別按鈕複製畫圖指令。');return}await drawJobs(j)});
+
+/* copy-paste mode: works anywhere, with the teacher's own AI */
+const mSt=(m,e)=>{const x=$('#mSt');x.textContent=m;x.className='status'+(e?' err':'')};
+const mixedPrompt=g=>`Draw ${g.length} pictures as separate SVG code for a children's picture book used in a special-education class in Taiwan.\n${STYLE}\nMain characters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\nSizes: items marked [scene] use viewBox="0 0 480 300" with a full background and 30–80 shapes; items marked [card] use viewBox="0 0 200 200" with a soft light full-square background, the subject large and centred, 15–50 shapes. Every SVG must include xmlns="http://www.w3.org/2000/svg".\nItems:\n${g.map(j=>`${j.ids[0]} [${j.kind==='s'?'scene':'card'}]: ${j.desc}`).join('\n')}\nOutput format, nothing else — for each item a line "=== id ===" (with the id exactly as given) then its complete SVG code.`;
+let mBatches=[],pending=null;
+function renderManPics(){const dr=readForm().draw;const list=jobs(true,Object.values(dr).some(Boolean)?dr:ALL,true);for(const j of list)if(j.reuse)for(const id of j.ids){book.pics[id]=book.pics[j.reuse];for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(book.pics[id],im.dataset.kind)}
+ const todo=list.filter(j=>!j.reuse);mBatches=chunk(todo,8);
+ $('#mPics').innerHTML=todo.length?mBatches.map((g,i)=>`<button type="button" class="btn ghost" data-b="${i}">複製第 ${i+1} 組（${g.length} 張）</button>`).join(''):'<span class="hint">目前選的圖都完成了！</span>'}
+async function copyText(t){$('#mOut').value=t;try{await navigator.clipboard.writeText(t);$('#mOut').hidden=true;return true}catch(e){$('#mOut').hidden=false;$('#mOut').focus();$('#mOut').select();return false}}
+function openMan(p){pending=p||null;$('#mWhat').textContent=p&&p.label?p.label:'複製「編教材」指令，開啟 AI';renderManPics();$('#man').hidden=false;mSt(p&&p.note||'');}
+const closeMan=()=>{$('#man').hidden=true};
+$('#mX').addEventListener('click',closeMan);
+$('#man').addEventListener('click',e=>{if(e.target.id==='man')closeMan()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#man').hidden)closeMan()});
+$('.ais').addEventListener('click',async e=>{const a=e.target.closest('[data-ai]');if(!a)return;let t;
+ if(pending&&pending.prompt)t=pending.prompt;else{const f=readForm();if(!f.topic||!f.goals){e.preventDefault();mSt('請先在左邊填好主題和教學目標',1);return}t=buildPrompt(f)}
+ const ok=await copyText(t);mSt(ok?(a.tagName==='A'?'已複製！在剛開啟的 AI 網站貼上並送出，等它回覆完，把回覆整段複製貼到 ②。':'已複製！貼到你常用的 AI 送出，再把回覆貼到 ②。'):'沒辦法自動複製：請把下面框裡的文字全選複製，再貼到 AI。')});
+$('#mPics').addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const g=mBatches[+b.dataset.b];if(!g)return;
+ const ok=await copyText(mixedPrompt(g));b.classList.add('done');mSt(ok?`第 ${+b.dataset.b+1} 組已複製，回到 AI 對話貼上送出，再把回覆貼到 ②。`:'沒辦法自動複製：請把下面框裡的文字全選複製。')});
+function applyPics(text){const parts=String(text).split(/===\s*([\w-]+)\s*===/);let n=0;const all=mBatches.flat();
+ for(let k=1;k<parts.length;k+=2){const svg=cleanSvg(parts[k+1]);if(!svg)continue;const j=all.find(j=>j.ids[0]===parts[k]);const ids=j?j.ids:(findItem(parts[k])[0]?[parts[k]]:[]);
+  for(const id of ids){book.pics[id]=svg;for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(svg,im.dataset.kind)}if(ids.length)n++}return n}
+$('#mApply').addEventListener('click',async()=>{const text=$('#mIn').value.trim();if(!text){mSt('請先貼上 AI 的回覆',1);return}
+ if(/<svg/i.test(text)&&/===/.test(text)){const n=applyPics(text);save();$('#mIn').value='';renderManPics();mSt(n?`放進了 ${n} 張圖！${mBatches.length?'接著做下一組。':''}`:'沒找到可用的圖：請確認貼上的回覆裡有 === 編號 === 和 <svg> 程式碼',!n);return}
+ let d;try{d=parseJSON(text)}catch(e){mSt('看不懂這段回覆：請確認有複製到 AI 回覆的完整內容（從 { 開始到 } 結束）',1);return}
+ const f=readForm();
+ if(Array.isArray(d)){let n=0;for(const x of d)if(x&&typeof x.k==='string'&&get(x.k)!==undefined&&/\.(zy|ez|sz|qz)$/.test(x.k)){setPath(x.k,S(x.zy));n++}render();save();$('#mIn').value='';mSt(`更新了 ${n} 段注音。`);pending=null;$('#mWhat').textContent='複製「編教材」指令，開啟 AI';return}
+ if(d&&Array.isArray(d.pages)){const nb=normalize(d,f);if(!nb.pages.length){mSt('回覆裡沒有課文，請請 AI 重新依指令產生',1);return}
+  book=nb;render();save();$('#mIn').value='';renderManPics();mSt('教材排好了！接著做 ③ 畫圖（同一個 AI 對話），或直接關閉、下載。');return}
+ if(d&&d.words&&(d.char||pending&&pending.kind==='chars')){const it=nChar({...d,char:d.char||pending.val});book.chars.push(it);render();save();$('#mIn').value='';renderManPics();mSt(`已加入生字「${it.char}」，可以在 ③ 畫它的圖。`);pending=null;return}
+ if(d&&(d.word||pending&&pending.kind==='vocab')){const it=nVocab({...d,word:d.word||pending.val});book.vocab.push(it);render();save();$('#mIn').value='';renderManPics();mSt(`已加入語詞「${it.word}」，可以在 ③ 畫它的圖。`);pending=null;return}
+ mSt('看不懂這段回覆的內容，請確認 AI 是照指令回覆的',1)});
+
+/* picture dialog */
+let dId=null;
+function findItem(id){const b=book;for(const p of b.pages)if(p.id===id)return[p,'scene'];
+ for(const c of b.chars)for(const w of c.words)if(w.id===id)return[w,'pic'];
+ for(const v of b.vocab)if(v.id===id)return[v,'pic'];
+ for(const p of b.patterns)for(const x of p.examples)if(x.id===id)return[x,'pic'];
+ for(const s of b.situations)for(const c of s.choices)if(c.id===id)return[c,'pic'];return[null]}
+$('#book').addEventListener('click',e=>{const im=e.target.closest('img[data-pic]');if(!im)return;const [o,k]=findItem(im.dataset.pic);if(!o)return;
+ dId=im.dataset.pic;$('#dImg').src=im.src;$('#dDesc').value=o[k]||'';$('#dlg').hidden=false;$('#dDesc').focus()});
+const closeD=()=>{$('#dlg').hidden=true;dId=null};
+$('#dX').addEventListener('click',closeD);$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeD()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)closeD()});
+$('#dDesc').addEventListener('input',()=>{const [o,k]=findItem(dId);if(o){o[k]=$('#dDesc').value;save()}});
+$('#dRe').addEventListener('click',async()=>{if(busy||!dId)return;const id=dId,[o,k]=findItem(id);const kind=k==='scene'?'s':'i';closeD();
+ if(!(await getSample())){const job={ids:[id],kind,desc:o[k]||o.text||o.word};mBatches=[[job]];openMan({kind:'pics',prompt:mixedPrompt([job]),label:'複製「重畫這張圖」指令，開啟 AI'});mBatches=[[job],...mBatches];return}
+ await drawJobs([{ids:[id],kind,desc:o[k]||o.text||o.word}])});
+$('#dUp').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(!file||!dId)return;
+ try{const url=URL.createObjectURL(file);const im=new Image();im.src=url;await im.decode();const sc=Math.min(1,900/Math.max(im.width,im.height));
+  const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
+  const d=c.toDataURL('image/jpeg',.85);book.pics[dId]=d;for(const x of $$(`img[data-pic="${dId}"]`))x.src=d;$('#dImg').src=d;save();status('已換成你的圖片')}
+ catch(err){status('圖片讀取失敗，請換一張試試',1)}});
+
+/* ---------- export ---------- */
+const fname=ext=>`${(book.title||'自編教材').replace(/[\\/:*?"<>|]/g,'')}.${ext}`;
+async function saveFile(name,data){let dl=null;try{dl=window.claude&&window.claude.use?await window.claude.use('downloads'):null}catch(e){}
+ if(!dl){try{const a=document.createElement('a');a.href=URL.createObjectURL(data instanceof Blob?data:new Blob([data]));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);status('已下載：'+name)}catch(e){status('下載失敗，請換用 Chrome 或 Edge 開啟',1)}return}
+ try{await dl.save({filename:name,data});status('已下載：'+name)}catch(e){status(e&&e.code==='declined'?'已取消下載':'下載失敗：'+((e&&e.message)||''),e&&e.code!=='declined')}}
+$('#pdf').addEventListener('click',async()=>{if(busy)return;if(!window.html2canvas||!window.jspdf){status('PDF 元件載入失敗，請重新整理頁面',1);return}
+ setBusy(true);try{await document.fonts.ready;const pdf=new window.jspdf.jsPDF({unit:'mm',format:'a4'});const pages=$$('#book .page'),st=$('#stage');
+  for(let i=0;i<pages.length;i++){status(`正在製作 PDF ${i+1} / ${pages.length}⋯`);const c=pages[i].cloneNode(true);c.style.transform='none';st.appendChild(c);
+   const cv=await window.html2canvas(c,{scale:2,backgroundColor:'#ffffff',logging:false});st.removeChild(c);
+   if(i)pdf.addPage();pdf.addImage(cv.toDataURL('image/jpeg',.92),'JPEG',0,0,210,297)}
+  setBusy(false);await saveFile(fname('pdf'),pdf.output('blob'))}catch(e){status('PDF 製作失敗：'+(e.message||e),1)}finally{setBusy(false)}});
+
+async function toPng(src,kind){const im=new Image();im.src=uri(src,kind);await im.decode();const W=kind==='s'?1440:600,H=kind==='s'?900:600;
+ const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,W,H);
+ const iw=im.naturalWidth||W,ih=im.naturalHeight||H,s=Math.max(W/iw,H/ih);g.drawImage(im,(W-iw*s)/2,(H-ih*s)/2,iw*s,ih*s);
+ const b=await new Promise(r=>c.toBlob(r,'image/png'));return new Uint8Array(await b.arrayBuffer())}
+async function buildDocx(){const F='標楷體',imgs=[],b=book,L=labels();
+ const RP=o=>`<w:rPr><w:rFonts w:ascii="${F}" w:hAnsi="${F}" w:eastAsia="${F}"/>${o.b?'<w:b/>':''}${o.c?`<w:color w:val="${o.c}"/>`:''}<w:sz w:val="${o.sz||28}"/><w:szCs w:val="${o.sz||28}"/></w:rPr>`;
+ const R=(t,o={})=>t?`<w:r>${RP(o)}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`:'';
+ const PP=(runs,o={})=>`<w:p><w:pPr><w:spacing w:before="${o.bf||0}" w:after="${o.af??100}" w:line="${o.ln||360}" w:lineRule="auto"/>${o.ctr?'<w:jc w:val="center"/>':''}</w:pPr>${runs}</w:p>`;
+ const ZR=(line,tk,o)=>{let out='',buf='';const sz=o.sz||28,rs=Math.max(10,Math.round(sz*.36));
+  for(const ch of line){if(HAN.test(ch)&&tk.length){out+=R(buf,o);buf='';
+    out+=`<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="${rs}"/><w:hpsRaise w:val="${Math.round(sz*.95)}"/><w:hpsBaseText w:val="${sz}"/><w:lid w:val="zh-TW"/></w:rubyPr><w:rt>${R(tk.shift(),{sz:rs,c:'1F5F8A'})}</w:rt><w:rubyBase>${R(ch,o)}</w:rubyBase></w:ruby></w:r>`}else buf+=ch}
+  return out+R(buf,o)};
+ const TX=(text,o={},zy)=>{const tk=b.meta.zy&&zy?String(zy).trim().split(/\s+/):null;const o2=tk?{...o,ln:o.ln||Math.max(480,o.sz?o.sz*13:480)}:o;
+  return String(text??'').split('\n').map(l=>PP(tk?ZR(l,tk,o2):R(l,o2),o2)).join('')};
+ const IMG=async(o,kind,cm)=>{const src=b.pics[o.id];if(!src)return PP('');let png;try{png=await toPng(src,kind)}catch(e){return PP('')}
+  imgs.push(png);const n=imgs.length,cx=Math.round(cm*360000),cy=Math.round(cx*(kind==='s'?.625:1));
+  return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="60"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="圖${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`};
+ const BR='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+ const H=t=>PP(R(t,{b:1,sz:40,c:'1F7A7A'}),{bf:80,af:160});
+ const NM=PP(R('姓名：＿＿＿＿＿　日期：＿＿＿＿',{sz:22,c:'6B6275'}));
+ const bd=['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="8" w:space="0" w:color="D9CCAA"/>`).join('');
+ const CELL=(inner,w,fill)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${fill?`<w:shd w:val="clear" w:color="auto" w:fill="${fill}"/>`:''}<w:vAlign w:val="center"/></w:tcPr>${inner||'<w:p/>'}</w:tc>`;
+ const TR=(cells,h)=>`<w:tr>${h?`<w:trPr><w:trHeight w:val="${h}" w:hRule="exact"/></w:trPr>`:''}${cells.join('')}</w:tr>`;
+ const TBL=(W,rows)=>`<w:tbl><w:tblPr><w:tblW w:w="${W.reduce((a,c)=>a+c,0)}" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>${bd}</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${W.map(w=>`<w:gridCol w:w="${w}"/>`).join('')}</w:tblGrid>${rows.join('')}</w:tbl>`+PP('',{af:120});
+ let x='';
+ x+=PP(R(`${b.meta.subject}・${b.meta.grade}・${b.meta.level}`,{sz:24,c:'1F7A7A'}),{ctr:1});
+ x+=PP(R(b.title,{b:1,sz:64}),{ctr:1,af:120});if(b.summary)x+=PP(R(b.summary,{sz:28}),{ctr:1,af:240});
+ if(b.pages[0])x+=await IMG(b.pages[0],'s',15);
+ x+=H('學習目標')+b.goals.map((g,i)=>PP(R(`${i+1}. ${g}`,{sz:28}))).join('')+BR;
+ for(let i=0;i<b.pages.length;i++){const p=b.pages[i];x+=PP(R(`${L.st}　${i+1} / ${b.pages.length}`,{sz:22,c:'1F7A7A'}));x+=await IMG(p,'s',16);x+=TX(p.text,{sz:44,ctr:1,ln:b.meta.zy?720:600},p.zy)+BR}
+ const ch=onIdx(b.chars);
+ if(ch.length){x+=NM+H(L.c);
+  for(let k=0;k<ch.length;k++){const c=ch[k][0];if(k&&k%3===0)x+=BR+NM+H(L.c);
+   x+=PP(R(c.char,{b:1,sz:96})+R(`　${b.meta.zy?c.zy+'　':''}部首：${c.bushou}　${c.strokes} 畫`,{sz:24,c:'6B6275'}),{ln:360});
+   const cells=[];for(const w of c.words)cells.push(CELL(await IMG(w,'i',3.4)+TX(w.word,{sz:32,ctr:1},w.zy),3212));
+   while(cells.length<3)cells.push(CELL('',3212));x+=TBL([3212,3213,3213],[TR(cells)]);
+   x+=TBL(Array(8).fill(1204),[TR(Array(8).fill(0).map((_,j)=>CELL(j<2?PP(R(c.char,{sz:56,c:'D9D2C3'}),{ctr:1,af:0,ln:240}):'',1204)),1200)])}
+  x+=BR}
+ const vo=onIdx(b.vocab);
+ if(vo.length){x+=NM+H(L.v);const W=[1900,2300,2300,3138];
+  const rows=[TR(['圖','語詞','意思','例句'].map((t,i)=>CELL(PP(R(t,{b:1,sz:26}),{ctr:1}),W[i],'FFE08A')))];
+  for(const [v] of vo)rows.push(TR([CELL(await IMG(v,'i',2.8),W[0]),CELL(TX(v.word,{b:1,sz:34,ctr:1},v.zy),W[1]),CELL(TX(v.meaning,{sz:24}),W[2]),CELL(TX(v.example,{sz:26},v.ez),W[3])]));
+  x+=TBL(W,rows)+BR}
+ if(b.patterns.length){x+=NM+H(L.p+'（看圖說說看）');
+  for(const p of b.patterns){x+=PP(R(p.pattern,{b:1,sz:40,c:'1F7A7A'}),{bf:120});const rows=[];
+   for(const e of p.examples)rows.push(TR([CELL(await IMG(e,'i',3),2200),CELL(TX(e.text,{sz:34},e.zy),7438)]));
+   x+=TBL([2200,7438],rows)+PP(R('換我說說看：＿＿＿＿＿＿＿＿＿＿＿＿＿＿',{sz:30}),{af:240})}x+=BR}
+ if(b.situations.length){x+=NM+H(L.s+'（把對的圈起來）');
+  for(let i=0;i<b.situations.length;i++){const s=b.situations[i];const zo=b.meta.zy&&s.sz;x+=PP(R(`${i+1}. `,{sz:30})+(zo?ZR(s.situation,String(s.sz).trim().split(/\s+/),{sz:30}):R(s.situation,{sz:30})),{bf:120,ln:zo?480:360});
+   x+=TX(s.question,{sz:30,b:1,c:'E0462A'},s.qz);const cells=[];
+   for(const c of s.choices)cells.push(CELL(await IMG(c,'i',3)+TX('○ '+c.text,{sz:28,ctr:1},c.zy),3212));
+   while(cells.length<3)cells.push(CELL('',3212));x+=TBL([3212,3213,3213],[TR(cells)])}x+=BR}
+ x+=H('給老師')+PP(R('教學目標',{b:1,sz:28}))+b.goals.map((g,i)=>PP(R(`${i+1}. ${g}`,{sz:24}))).join('')+
+  PP(R('本課生字與語詞',{b:1,sz:28}),{bf:160})+PP(R('生字：'+ch.map(([c])=>c.char).join('、'),{sz:24}))+PP(R('語詞：'+vo.map(([v])=>v.word).join('、'),{sz:24}))+
+  PP(R('延伸活動',{b:1,sz:28}),{bf:160})+b.activities.map(a=>PP(R('● '+a,{sz:24}))).join('')+
+  PP(R('教學提示與調整',{b:1,sz:28}),{bf:160})+b.teacher.map(a=>PP(R('● '+a,{sz:24}))).join('')+
+  PP(R('情境練習參考答案',{b:1,sz:28}),{bf:160})+b.situations.map((s,i)=>PP(R(`${i+1}. ${(s.choices[s.answer]||{}).text||''}　${s.tip}`,{sz:24}))).join('');
+ const docXml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><w:body>${x}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="567" w:footer="567" w:gutter="0"/></w:sectPr></w:body></w:document>`;
+ const z=new JSZip();
+ z.file('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>');
+ z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>');
+ z.file('word/_rels/document.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${imgs.map((_,i)=>`<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/image${i+1}.png"/>`).join('')}</Relationships>`);
+ z.file('word/document.xml',docXml);imgs.forEach((d,i)=>z.file(`word/media/image${i+1}.png`,d));
+ return z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})}
+$('#doc').addEventListener('click',async()=>{if(busy)return;if(!window.JSZip){status('Word 元件載入失敗，請重新整理頁面',1);return}
+ setBusy(true);status('正在製作 Word 檔⋯');try{const blob=await buildDocx();setBusy(false);await saveFile(fname('docx'),blob)}catch(e){status('Word 製作失敗：'+(e.message||e),1)}finally{setBusy(false)}});
+
+render();estimate();
+}
+</script>
+</body>
+</html>
