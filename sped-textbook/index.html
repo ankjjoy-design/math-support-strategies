@@ -236,8 +236,7 @@ textarea{resize:vertical;min-height:84px}
  <div class="mstep"><b>① <span id="mWhat">複製「編教材」指令，開啟 AI</span></b>
   <div class="ais"><a class="btn" data-ai href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn" data-ai href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a><a class="btn" data-ai href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><button class="btn ghost" data-ai type="button">只複製</button></div></div>
  <div class="mstep"><b>② 把 AI 的回覆貼在這裡</b><p class="hint">建議用 AI 回覆下方的「複製」按鈕，整段複製過來。</p><textarea id="mIn" rows="5" placeholder="把 AI 的整段回覆貼在這裡（文字、注音、圖片的回覆都貼這裡）"></textarea><button class="btn go" id="mApply" type="button" style="margin:0">放進教材</button></div>
- <div class="mstep"><b>③（選做）讓 AI 畫繪本插圖</b><p class="hint">語詞、生字、例句和選項已經自動配好 Emoji 圖示，不用再貼。想讓課文頁有繪本插圖，按下面按鈕<b>一次複製全部</b>，到<u>同一個</u> AI 對話貼上，把回覆貼到 ② 就好。也可以點教材上任何一張圖，換成自己的照片或別的 Emoji。</p><div class="mpics" id="mPics"></div>
- <details class="more"><summary>圖卡也想要 AI 畫的圖（要分幾次貼）</summary><div class="mpics" id="mCards"></div></details></div>
+ <div class="mstep"><b>③（選做）讓 AI 畫圖</b><p class="hint">不做也可以：圖卡已經自動配好 Emoji。想要 AI 畫的繪本圖，按下面按鈕<b>一次複製全部</b>，到<u>同一個</u> AI 對話貼上，把回覆貼到 ②。AI 畫到一半停下來時，跟它說「繼續」，再把後面的回覆貼過來就好。也可以點教材上任何一張圖，換成自己的照片或別的 Emoji。</p><div class="mpics" id="mPics"></div></div>
  <textarea id="mOut" rows="3" readonly aria-label="要複製的指令" hidden></textarea>
  <div class="status" id="mSt" role="status" aria-live="polite"></div>
  <div class="acts"><button class="btn ghost" id="mX" type="button">關閉</button></div>
@@ -583,13 +582,11 @@ $('#fill').addEventListener('click',async()=>{if(busy)return;const j=jobs(true);
 
 /* copy-paste mode: works anywhere, with the teacher's own AI */
 const mSt=(m,e)=>{const x=$('#mSt');x.textContent=m;x.className='status'+(e?' err':'')};
-const mixedPrompt=g=>`Draw ${g.length} pictures as separate SVG code for a children's picture book used in a special-education class in Taiwan.\n${STYLE}\nMain characters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\nSizes: items marked [scene] use viewBox="0 0 480 300" with a full background and 30–80 shapes; items marked [card] use viewBox="0 0 200 200" with a soft light full-square background, the subject large and centred, 15–50 shapes. Every SVG must include xmlns="http://www.w3.org/2000/svg".\nItems:\n${g.map(j=>`${j.ids[0]} [${j.kind==='s'?'scene':'card'}]: ${j.desc}`).join('\n')}\nImportant: do NOT use an image generation tool and do NOT output pictures — write SVG source code only.\nOutput format, nothing else — for each item, in the same order: a line "=== id ===" (with the id exactly as given), then its complete SVG code in a code block.`;
+const mixedPrompt=g=>`Draw ${g.length} pictures as separate SVG code for a children's picture book used in a special-education class in Taiwan.\n${STYLE}\nMain characters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\nSizes: items marked [scene] use viewBox="0 0 480 300" with a full background and 30–80 shapes; items marked [card] use viewBox="0 0 200 200" with a soft light full-square background, the subject large and centred, kept simple (10–30 shapes) so all items fit. Every SVG must include xmlns="http://www.w3.org/2000/svg".\nItems:\n${g.map(j=>`${j.ids[0]} [${j.kind==='s'?'scene':'card'}]: ${j.desc}`).join('\n')}\nImportant: do NOT use an image generation tool and do NOT output pictures — write SVG source code only.\nOutput format, nothing else — for each item, in the same order: a line "=== id ===" (with the id exactly as given), then its complete SVG code in a code block.`;
 let mBatches=[],pending=null,lastBatch=null;
 function renderManPics(){const all=jobs(true,ALL,true);for(const j of all)if(j.reuse)for(const id of j.ids){book.pics[id]=book.pics[j.reuse];for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(book.pics[id],im.dataset.kind)}
- const todo=all.filter(j=>!j.reuse),sc=todo.filter(j=>j.kind==='s'),cards=todo.filter(j=>j.kind==='i');
- mBatches=[...(sc.length?[sc]:[]),...chunk(cards,8)];
- $('#mPics').innerHTML=sc.length?`<button type="button" class="btn" data-b="0">一次複製全部課文插圖（${sc.length} 張）</button>`:'<span class="hint">課文插圖都完成了！</span>';
- const off=sc.length?1:0;$('#mCards').innerHTML=cards.length?chunk(cards,8).map((g,i)=>`<button type="button" class="btn ghost" data-b="${i+off}">複製圖卡第 ${i+1} 組（${g.length} 張）</button>`).join(''):'<span class="hint">圖卡都完成了！</span>'}
+ const todo=all.filter(j=>!j.reuse),sc=todo.filter(j=>j.kind==='s');mBatches=todo.length?[todo]:[];
+ $('#mPics').innerHTML=todo.length?`<button type="button" class="btn" data-b="0">一次複製全部的圖（${todo.length} 張${sc.length?`，含 ${sc.length} 張課文插圖`:''}）</button>`:'<span class="hint">所有的圖都完成了！</span>'}
 async function copyText(t){$('#mOut').value=t;try{await navigator.clipboard.writeText(t);$('#mOut').hidden=true;return true}catch(e){$('#mOut').hidden=false;$('#mOut').focus();$('#mOut').select();return false}}
 function openMan(p){pending=p||null;$('#mWhat').textContent=p&&p.label?p.label:'複製「編教材」指令，開啟 AI';renderManPics();$('#man').hidden=false;mSt(p&&p.note||'');}
 const closeMan=()=>{$('#man').hidden=true};
@@ -599,19 +596,19 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#man').hidden)c
 $('.ais').addEventListener('click',async e=>{const a=e.target.closest('[data-ai]');if(!a)return;let t;
  if(pending&&pending.prompt)t=pending.prompt;else{const f=readForm();if(!f.topic||!f.goals){e.preventDefault();mSt('請先在左邊填好主題和教學目標',1);return}t=buildPrompt(f)}
  const ok=await copyText(t);mSt(ok?(a.tagName==='A'?'已複製！在剛開啟的 AI 網站貼上並送出，等它回覆完，把回覆整段複製貼到 ②。':'已複製！貼到你常用的 AI 送出，再把回覆貼到 ②。'):'沒辦法自動複製：請把下面框裡的文字全選複製，再貼到 AI。')});
-$('#man').addEventListener('click',async e=>{if(!e.target.closest('#mPics,#mCards'))return;const b=e.target.closest('[data-b]');if(!b)return;const g=mBatches[+b.dataset.b];if(!g)return;
- lastBatch=g;const ok=await copyText(mixedPrompt(g));b.classList.add('done');mSt(ok?`已複製 ${g.length} 張的畫圖指令，回到同一個 AI 對話貼上送出，再把回覆貼到 ②。如果 AI 沒畫完，跟它說「繼續」，把後面的回覆也貼過來。`:'沒辦法自動複製：請把下面框裡的文字全選複製。')});
+$('#man').addEventListener('click',async e=>{if(!e.target.closest('#mPics'))return;const b=e.target.closest('[data-b]');if(!b)return;const g=mBatches[+b.dataset.b];if(!g)return;
+ lastBatch=g;const ok=await copyText(mixedPrompt(g));b.classList.add('done');mSt(ok?`已複製 ${g.length} 張的畫圖指令，回到同一個 AI 對話貼上送出，再把回覆貼到 ②。`:'沒辦法自動複製：請把下面框裡的文字全選複製。')});
 function applyPics(text){const all=[...mBatches.flat(),...(lastBatch||[])],re=/<svg[\s\S]*?<\/svg>/gi;let m,prev=0,k=0,n=0,bad=0,found=0,anyId=all.some(j=>text.includes(j.ids[0]));const used=new Set();
  const put=(ids,svg)=>{for(const id of ids){book.pics[id]=svg;for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(svg,im.dataset.kind)}};
  while((m=re.exec(text))){found++;const before=text.slice(prev,m.index);prev=m.index+m[0].length;let job=null,at=-1;
   for(const j of all){const i=before.lastIndexOf(j.ids[0]);if(i>at){at=i;job=j}}
-  if(!job&&!anyId&&lastBatch)job=lastBatch[k];k++;
+  if(!job&&!anyId&&lastBatch)job=lastBatch.find(j=>!used.has(j)&&!book.pics[j.ids[0]]);k++;
   if(!job&&!anyId){const id=before.match(/[a-z0-9]{6,9}/g);if(id&&findItem(id[id.length-1])[0])job={ids:[id[id.length-1]]}}
   const svg=cleanSvg(m[0]);if(!svg){bad++;continue}if(job&&!used.has(job)){used.add(job);put(job.ids,svg);n++}}
  return{n,found,bad}}
 $('#mApply').addEventListener('click',async()=>{const raw=$('#mIn').value.trim(),text=/(<|&lt;)svg/i.test(raw)?cleanPaste(raw):raw;if(!text){mSt('請先貼上 AI 的回覆',1);return}
  if(/<svg/i.test(text)){const r=applyPics(text);save();if(r.n)$('#mIn').value='';renderManPics();
-  mSt(r.n?`放進了 ${r.n} 張圖！${r.bad?`（有 ${r.bad} 張程式碼不完整，之後可再補）`:''}${mBatches.length?'接著做下一組。':''}`:r.found?'AI 給的圖片程式碼不完整，請跟 AI 說「請重新完整輸出 SVG 程式碼」，再貼一次。':'沒有放進圖片：請先按 ③ 的組別按鈕複製畫圖指令，再貼 AI 的回覆。',!r.n);return}
+  const left=mBatches.flat().length;mSt(r.n?`放進了 ${r.n} 張圖！${left?`還有 ${left} 張：到 AI 對話跟它說「繼續」，把後面的回覆貼過來。`:'全部完成！'}`:r.found?'AI 給的圖片程式碼不完整，請跟 AI 說「請重新完整輸出 SVG 程式碼」，再貼一次。':'沒有放進圖片：請先按 ③ 的組別按鈕複製畫圖指令，再貼 AI 的回覆。',!r.n);return}
  if(lastBatch&&!/[{\[]/.test(text)){mSt('AI 的回覆裡沒有 SVG 程式碼，可能直接畫成圖片了。請跟 AI 說：「請不要畫圖片，改用 SVG 程式碼回覆」，再把回覆貼回來。',1);return}
  let d;try{d=parseJSON(text)}catch(e){mSt('看不懂這段回覆：請確認有複製到 AI 回覆的完整內容（從 { 開始到 } 結束）',1);return}
  const f=readForm();
