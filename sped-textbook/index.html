@@ -233,7 +233,7 @@ textarea{resize:vertical;min-height:84px}
  <p class="hint" style="margin:0">按下面的按鈕，指令會自動複製，並開啟 AI 網站。在那裡<b>貼上（Ctrl+V，手機長按貼上）並送出</b>，等它回覆完，把回覆整段複製回來貼到 ②。</p>
  <div class="mstep"><b>① <span id="mWhat">複製「編教材」指令，開啟 AI</span></b>
   <div class="ais"><a class="btn" data-ai href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn" data-ai href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a><a class="btn" data-ai href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><button class="btn ghost" data-ai type="button">只複製</button></div></div>
- <div class="mstep"><b>② 把 AI 的回覆貼在這裡</b><textarea id="mIn" rows="5" placeholder="把 AI 的整段回覆貼在這裡（文字、注音、圖片的回覆都貼這裡）"></textarea><button class="btn go" id="mApply" type="button" style="margin:0">放進教材</button></div>
+ <div class="mstep"><b>② 把 AI 的回覆貼在這裡</b><p class="hint">建議用 AI 回覆下方的「複製」按鈕，整段複製過來。</p><textarea id="mIn" rows="5" placeholder="把 AI 的整段回覆貼在這裡（文字、注音、圖片的回覆都貼這裡）"></textarea><button class="btn go" id="mApply" type="button" style="margin:0">放進教材</button></div>
  <div class="mstep"><b>③ 畫圖：在<u>同一個</u> AI 對話裡，一組一組做</b><p class="hint">按一組→回到 AI 對話貼上送出→把回覆貼到 ② 按「放進教材」。也可以點教材上的任何一張圖，換成自己的照片。</p><div class="mpics" id="mPics"></div></div>
  <textarea id="mOut" rows="3" readonly aria-label="要複製的指令" hidden></textarea>
  <div class="status" id="mSt" role="status" aria-live="polite"></div>
@@ -412,7 +412,14 @@ let samp;
 async function getSample(){if(samp)return samp;try{samp=window.claude&&window.claude.use?await window.claude.use('sample'):null}catch(e){samp=null}return samp}
 async function askJSON(prompt){const sm=await getSample();if(!sm)throw{code:'none'};
  try{return await sm.json(prompt,{modelTier:'default'})}catch(err){if(err&&['not_granted','rate_limited'].includes(err.code))throw err;const r=await sm(prompt,{modelTier:'default'});const m=String(r.text||'').match(/[\[{][\s\S]*[\]}]/);if(!m)throw{message:'AI 回覆格式不正確'};return JSON.parse(m[0])}}
-function parseJSON(t){const m=String(t||'').match(/[\[{][\s\S]*[\]}]/);if(!m)throw{message:'格式不正確'};return JSON.parse(m[0])}
+function cleanPaste(t){let s=String(t||'');
+ s=s.replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&#(\d+);/g,(_,d)=>String.fromCodePoint(+d)).replace(/&nbsp;/g,' ').replace(/&quot;/g,'"').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&amp;/g,'&');
+ return s.replace(/\\\r?\n/g,'\n').replace(/\\([\[\]{}_*`#~>|!()+.\-])/g,'$1')}
+function fixStr(s){let o='',q=false,e=false;for(const c of s){if(q){if(e)e=false;else if(c==='\\')e=true;else if(c==='"')q=false;else if(c==='\n'){o+='\\n';continue}else if(c==='\r')continue}else if(c==='"')q=true;o+=c}return o}
+function parseJSON(t){const raw=String(t||'');let last;
+ for(const v of [raw,cleanPaste(raw)]){const m=v.match(/[\[{][\s\S]*[\]}]/);if(!m)continue;
+  for(const f of [x=>x,fixStr,x=>fixStr(x.replace(/[“”]/g,'"')).replace(/,\s*([}\]])/g,'$1')]){try{return JSON.parse(f(m[0]))}catch(e){last=e}}}
+ throw{message:'格式不正確'}}
 const errMsg=err=>err&&err.code==='none'?'這個帳號在這個頁面不能直接用 AI，請改用「複製貼上模式」。':err&&err.code==='rate_limited'?'使用太頻繁，請稍等一下再試。':err&&err.code==='not_granted'?'需要允許此頁使用 Claude 才能生成。':'發生錯誤：'+((err&&err.message)||'請再試一次');
 const LV={'輕度':'句子 10–18 字，可有簡單連接詞（因為、所以、然後）','中度':'每句 5–10 字，句型固定且重複出現，用具體常見語詞','重度':'每句 2–6 字，高度重複同一句型，只用最具體的名詞與動詞，每頁一個重點'};
 const ZYRULE='注音規則（zy、ez、sz、qz 欄位）：對應文字中「每一個國字」依序標一組注音符號，組與組用半形空格分開；標點、數字、英文不標；一聲不標調，二三四聲符號放在該組最後，輕聲把 ˙ 放在該組最前面；破音字依語境；「一」「不」標本調。';
@@ -580,7 +587,7 @@ $('#mPics').addEventListener('click',async e=>{const b=e.target.closest('[data-b
 function applyPics(text){const parts=String(text).split(/===\s*([\w-]+)\s*===/);let n=0;const all=mBatches.flat();
  for(let k=1;k<parts.length;k+=2){const svg=cleanSvg(parts[k+1]);if(!svg)continue;const j=all.find(j=>j.ids[0]===parts[k]);const ids=j?j.ids:(findItem(parts[k])[0]?[parts[k]]:[]);
   for(const id of ids){book.pics[id]=svg;for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(svg,im.dataset.kind)}if(ids.length)n++}return n}
-$('#mApply').addEventListener('click',async()=>{const text=$('#mIn').value.trim();if(!text){mSt('請先貼上 AI 的回覆',1);return}
+$('#mApply').addEventListener('click',async()=>{const raw=$('#mIn').value.trim(),text=/(<|&lt;)svg/i.test(raw)?cleanPaste(raw):raw;if(!text){mSt('請先貼上 AI 的回覆',1);return}
  if(/<svg/i.test(text)&&/===/.test(text)){const n=applyPics(text);save();$('#mIn').value='';renderManPics();mSt(n?`放進了 ${n} 張圖！${mBatches.length?'接著做下一組。':''}`:'沒找到可用的圖：請確認貼上的回覆裡有 === 編號 === 和 <svg> 程式碼',!n);return}
  let d;try{d=parseJSON(text)}catch(e){mSt('看不懂這段回覆：請確認有複製到 AI 回覆的完整內容（從 { 開始到 } 結束）',1);return}
  const f=readForm();
