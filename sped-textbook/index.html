@@ -83,6 +83,7 @@ textarea{resize:vertical;min-height:84px}
 .ill{width:100%;aspect-ratio:480/300;border-radius:28px;display:block}
 .story .ill{margin-top:20px}
 .story .txt{flex:1;display:flex;align-items:center;justify-content:center;padding:26px 6px 6px}
+.story.tight .txt>span{font-size:34px!important}.story.tighter .txt>span{font-size:28px!important}.story.tighter .ill{width:86%;margin-inline:auto}
 .story .txt>span{font-size:42px;line-height:1.9;letter-spacing:.06em;text-align:center;white-space:pre-wrap}
 .zc{display:inline-flex;align-items:center;vertical-align:middle;white-space:nowrap}
 .zy{display:inline-flex;align-items:center;position:relative;font-family:"Noto Sans TC",sans-serif;font-size:.3em;line-height:1;margin:0 .1em 0 .05em;letter-spacing:0;color:#1f5f8a}
@@ -371,19 +372,20 @@ const labels=()=>book.meta.subject==='國語'?{st:'課文',c:'生字',v:'語詞'
 const NAME='<span class="name">姓名：＿＿＿＿＿　日期：＿＿＿＿</span>';
 const chunk=(a,n)=>{const r=[];for(let i=0;i<a.length;i+=n)r.push(a.slice(i,i+n));return r};
 const onIdx=a=>a.map((x,i)=>[x,i]).filter(([x])=>x.on!==false);
-function render(){
+const SZ0={c:3,v:6,p:2,s:3};
+function render(sz=SZ0,depth=0){
  const L=labels(),b=book;let n=0;
- const pg=(inner,cls='')=>`<div class="pw"><div class="page ${cls}">${inner}<div class="pfoot">${esc(b.title)}　${++n}</div></div></div>`;
+ const pg=(inner,cls='',sec='')=>`<div class="pw"><div class="page ${cls}"${sec?` data-sec="${sec}"`:''}>${inner}<div class="pfoot">${esc(b.title)}　${++n}</div></div></div>`;
  const head=(t,extra='')=>`<div class="ptag"><span>${t}</span>${NAME}</div><div class="h"><i></i>${t}${extra}</div>`;
  let h=b.pages[0]?pg(`<div class="top"><div class="kick">${esc(b.meta.subject)}・${esc(b.meta.grade)}・${esc(b.meta.level)}</div><h2>${ed('title',b.title)}</h2><div class="sum">${ed('summary',b.summary)}</div></div>
   <div class="mid">${pic(b.pages[0],'s','ill')}</div><div class="goal"><b>學習目標</b><ol>${b.goals.map((g,i)=>`<li>${ed('goals.'+i,g)}</li>`).join('')}</ol></div>`,'cover'):'';
  h+=b.pages.map((p,i)=>pg(`<div class="ptag"><span>${L.st}</span><span>${i+1} / ${b.pages.length}</span></div>${pic(p,'s','ill')}<div class="txt">${zt(`pages.${i}.text`,`pages.${i}.zy`)}</div>`,'story')).join('');
- h+=chunk(onIdx(b.chars),3).map(g=>pg(head(L.c)+g.map(([c,i])=>`<div class="crow"><div><div class="big">${ed(`chars.${i}.char`,c.char)}</div><div class="cmeta">${b.meta.zy?`<span class="cz">${esc(c.zy)}</span><br>`:''}部首 ${ed(`chars.${i}.bushou`,c.bushou)}・${ed(`chars.${i}.strokes`,c.strokes)} 畫</div></div>
+ h+=chunk(onIdx(b.chars),sz.c).map(g=>pg(head(L.c)+g.map(([c,i])=>`<div class="crow"><div><div class="big">${ed(`chars.${i}.char`,c.char)}</div><div class="cmeta">${b.meta.zy?`<span class="cz">${esc(c.zy)}</span><br>`:''}部首 ${ed(`chars.${i}.bushou`,c.bushou)}・${ed(`chars.${i}.strokes`,c.strokes)} 畫</div></div>
   <div class="wcards">${c.words.map((w,j)=>`<div class="wc">${pic(w,'i')}${zt(`chars.${i}.words.${j}.word`,`chars.${i}.words.${j}.zy`,'w')}</div>`).join('')}</div>
-  <div class="prac"><em>寫寫看</em>${[0,1,2,3,4,5,6,7].map(k=>`<span>${k<2?esc(c.char):''}</span>`).join('')}</div></div>`).join(''))).join('');
- h+=chunk(onIdx(b.vocab),6).map(g=>pg(head(L.v)+`<div class="vgrid">${g.map(([v,i])=>`<div class="vc">${pic(v,'i')}<div>${zt(`vocab.${i}.word`,`vocab.${i}.zy`,'w')}${ed(`vocab.${i}.meaning`,v.meaning,'m')}</div><div class="e">例：${zt(`vocab.${i}.example`,`vocab.${i}.ez`)}</div></div>`).join('')}</div>`)).join('');
- h+=chunk(b.patterns.map((p,i)=>[p,i]),2).map(g=>pg(head(L.p,'<small>（看圖說說看）</small>')+g.map(([p,i])=>`<div class="pat"><div class="p">${ed(`patterns.${i}.pattern`,p.pattern)}</div>${p.examples.map((x,j)=>`<div class="ex">${pic(x,'i')}${zt(`patterns.${i}.examples.${j}.text`,`patterns.${i}.examples.${j}.zy`,'s')}</div>`).join('')}<div class="mine">換我說說看：<span class="line"></span></div></div>`).join(''))).join('');
- h+=chunk(b.situations.map((s,i)=>[s,i]),3).map(g=>pg(head(L.s,'<small>（把對的圈起來）</small>')+g.map(([s,i])=>`<div class="sit"><div class="q1">${i+1}. ${zt(`situations.${i}.situation`,`situations.${i}.sz`)}</div><div class="q2">${zt(`situations.${i}.question`,`situations.${i}.qz`)}</div><div class="chs">${s.choices.map((c,j)=>`<div class="chc">${pic(c,'i')}${zt(`situations.${i}.choices.${j}.text`,`situations.${i}.choices.${j}.zy`,'c')}</div>`).join('')}</div></div>`).join(''))).join('');
+  <div class="prac"><em>寫寫看</em>${[0,1,2,3,4,5,6,7].map(k=>`<span>${k<2?esc(c.char):''}</span>`).join('')}</div></div>`).join(''),'','c')).join('');
+ h+=chunk(onIdx(b.vocab),sz.v).map(g=>pg(head(L.v)+`<div class="vgrid">${g.map(([v,i])=>`<div class="vc">${pic(v,'i')}<div>${zt(`vocab.${i}.word`,`vocab.${i}.zy`,'w')}${ed(`vocab.${i}.meaning`,v.meaning,'m')}</div><div class="e">例：${zt(`vocab.${i}.example`,`vocab.${i}.ez`)}</div></div>`).join('')}</div>`,'','v')).join('');
+ h+=chunk(b.patterns.map((p,i)=>[p,i]),sz.p).map(g=>pg(head(L.p,'<small>（看圖說說看）</small>')+g.map(([p,i])=>`<div class="pat"><div class="p">${ed(`patterns.${i}.pattern`,p.pattern)}</div>${p.examples.map((x,j)=>`<div class="ex">${pic(x,'i')}${zt(`patterns.${i}.examples.${j}.text`,`patterns.${i}.examples.${j}.zy`,'s')}</div>`).join('')}<div class="mine">換我說說看：<span class="line"></span></div></div>`).join(''),'','p')).join('');
+ h+=chunk(b.situations.map((s,i)=>[s,i]),sz.s).map(g=>pg(head(L.s,'<small>（把對的圈起來）</small>')+g.map(([s,i])=>`<div class="sit"><div class="q1">${i+1}. ${zt(`situations.${i}.situation`,`situations.${i}.sz`)}</div><div class="q2">${zt(`situations.${i}.question`,`situations.${i}.qz`)}</div><div class="chs">${s.choices.map((c,j)=>`<div class="chc">${pic(c,'i')}${zt(`situations.${i}.choices.${j}.text`,`situations.${i}.choices.${j}.zy`,'c')}</div>`).join('')}</div></div>`).join(''),'','s')).join('');
  h+=pg(`<div class="ptag"><span>教師手冊</span><span>${esc(b.meta.topic)}</span></div><div class="h"><i></i>給老師</div><div class="teach">
   <h3>教學目標</h3><ol>${b.goals.map(g=>`<li>${esc(g)}</li>`).join('')}</ol>
   <h3>本課生字與語詞</h3><p style="margin:0">生字：${onIdx(b.chars).map(([c])=>esc(c.char)).join('、')}<br>語詞：${onIdx(b.vocab).map(([v])=>esc(v.word)).join('、')}</p>
@@ -395,6 +397,10 @@ function render(){
  $('#bt').firstChild.textContent=b.title||'教材預覽';
  $('#bs').textContent=(b.meta.sample?'範例教材・':'')+`共 ${n} 頁・點文字可修改${b.meta.zy?'（請先關閉注音）':''}・點圖片可重畫或換照片`;
  $('#zyOn').checked=!!b.meta.zy;
+ const over=el=>el.scrollHeight>el.clientHeight+2,nz={...sz};let again=false;
+ for(const pgEl of $$('#book .page[data-sec]'))if(over(pgEl)&&nz[pgEl.dataset.sec]>1){nz[pgEl.dataset.sec]--;again=true}
+ if(again&&depth<8)return render(nz,depth+1);
+ for(const pgEl of $$('#book .page.story')){if(over(pgEl))pgEl.classList.add('tight');if(over(pgEl))pgEl.classList.add('tighter')}
  renderPick();fit();fillEmoji()}
 function renderPick(){const b=book;
  $('#pick').innerHTML=`<h2><i>5</i>挑選生字與語詞</h2><p class="hint">點一下加入或移出教材；也可以自己新增，AI 會補上注音、語詞和圖片。</p>
@@ -726,6 +732,7 @@ $('#doc').addEventListener('click',async()=>{if(busy)return;if(!window.JSZip){st
  setBusy(true);status('正在製作 Word 檔⋯');try{const blob=await buildDocx();setBusy(false);await saveFile(fname('docx'),blob)}catch(e){status('Word 製作失敗：'+(e.message||e),1)}finally{setBusy(false)}});
 
 render();estimate();
+try{document.fonts.ready.then(()=>render())}catch(e){}
 }
 </script>
 </body>
