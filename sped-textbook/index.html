@@ -6,7 +6,7 @@
 <title>特教自編教材產生器</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;500;700&family=Noto+Color+Emoji&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -150,6 +150,7 @@ textarea{resize:vertical;min-height:84px}
 .mstep .hint{margin:0}.mstep .btn{justify-self:start}
 .ais{display:flex;flex-wrap:wrap;gap:8px}.ais .btn{text-decoration:none;min-width:96px}
 .mpics{display:flex;flex-wrap:wrap;gap:6px}.mpics .btn{min-height:40px;padding:6px 12px;font-size:14px}
+.more summary{cursor:pointer;font-size:14px;color:var(--mute);margin-top:4px}.more .mpics{margin-top:8px}
 .mpics .btn.done{background:var(--teal);color:#fff}
 .manbtn{width:100%;margin-top:8px;font-size:15px;font-weight:500}
 @media(max-width:600px){.row2{grid-template-columns:minmax(0,1fr)}.bar .acts{width:100%}.bar .acts>*{flex:1}}
@@ -225,6 +226,7 @@ textarea{resize:vertical;min-height:84px}
 <div class="dlg" id="dlg" hidden><div class="box" role="dialog" aria-modal="true" aria-labelledby="dT">
  <h3 id="dT">換圖片</h3><img id="dImg" alt="">
  <label class="f" for="dDesc" style="margin:0">圖片要畫什麼？</label><input type="text" id="dDesc">
+ <label class="f" for="dEmo" style="margin:0">或改用 Emoji 圖示</label><div class="add" style="margin:0"><input type="text" id="dEmo" placeholder="例：🪥 或 🚦🚶"><button class="btn ghost" id="dEmoB" type="button">用這個 Emoji</button></div>
  <div class="acts"><button class="btn" id="dRe" type="button">AI 重畫</button><label class="btn ghost" for="dUp">上傳自己的圖片</label><input type="file" id="dUp" accept="image/*" hidden><button class="btn ghost" id="dX" type="button">關閉</button></div>
  <p class="hint" style="margin:0">也可以用學生熟悉的真實照片，效果更好。</p>
 </div></div>
@@ -234,7 +236,8 @@ textarea{resize:vertical;min-height:84px}
  <div class="mstep"><b>① <span id="mWhat">複製「編教材」指令，開啟 AI</span></b>
   <div class="ais"><a class="btn" data-ai href="https://chatgpt.com/" target="_blank" rel="noopener">ChatGPT</a><a class="btn" data-ai href="https://gemini.google.com/app" target="_blank" rel="noopener">Gemini</a><a class="btn" data-ai href="https://claude.ai/new" target="_blank" rel="noopener">Claude</a><button class="btn ghost" data-ai type="button">只複製</button></div></div>
  <div class="mstep"><b>② 把 AI 的回覆貼在這裡</b><p class="hint">建議用 AI 回覆下方的「複製」按鈕，整段複製過來。</p><textarea id="mIn" rows="5" placeholder="把 AI 的整段回覆貼在這裡（文字、注音、圖片的回覆都貼這裡）"></textarea><button class="btn go" id="mApply" type="button" style="margin:0">放進教材</button></div>
- <div class="mstep"><b>③ 畫圖：在<u>同一個</u> AI 對話裡，一組一組做</b><p class="hint">按一組→回到 AI 對話貼上送出→把回覆貼到 ② 按「放進教材」。也可以點教材上的任何一張圖，換成自己的照片。</p><div class="mpics" id="mPics"></div></div>
+ <div class="mstep"><b>③（選做）讓 AI 畫繪本插圖</b><p class="hint">語詞、生字、例句和選項已經自動配好 Emoji 圖示，不用再貼。想讓課文頁有繪本插圖，按下面按鈕<b>一次複製全部</b>，到<u>同一個</u> AI 對話貼上，把回覆貼到 ② 就好。也可以點教材上任何一張圖，換成自己的照片或別的 Emoji。</p><div class="mpics" id="mPics"></div>
+ <details class="more"><summary>圖卡也想要 AI 畫的圖（要分幾次貼）</summary><div class="mpics" id="mCards"></div></details></div>
  <textarea id="mOut" rows="3" readonly aria-label="要複製的指令" hidden></textarea>
  <div class="status" id="mSt" role="status" aria-live="polite"></div>
  <div class="acts"><button class="btn ghost" id="mX" type="button">關閉</button></div>
@@ -393,13 +396,22 @@ function render(){
  $('#bt').firstChild.textContent=b.title||'教材預覽';
  $('#bs').textContent=(b.meta.sample?'範例教材・':'')+`共 ${n} 頁・點文字可修改${b.meta.zy?'（請先關閉注音）':''}・點圖片可重畫或換照片`;
  $('#zyOn').checked=!!b.meta.zy;
- renderPick();fit()}
+ renderPick();fit();fillEmoji()}
 function renderPick(){const b=book;
  $('#pick').innerHTML=`<h2><i>5</i>挑選生字與語詞</h2><p class="hint">點一下加入或移出教材；也可以自己新增，AI 會補上注音、語詞和圖片。</p>
  <label class="f">生字</label><div class="chips">${b.chars.map((c,i)=>`<button type="button" class="pk" data-t="chars" data-i="${i}" aria-pressed="${c.on!==false}">${esc(c.char)}</button>`).join('')}</div>
  <div class="add"><input type="text" id="addC" maxlength="1" placeholder="新增一個生字" aria-label="新增生字"><button class="btn ghost" type="button" id="addCb">加入</button></div>
  <label class="f">語詞</label><div class="chips">${b.vocab.map((v,i)=>`<button type="button" class="pk" data-t="vocab" data-i="${i}" aria-pressed="${v.on!==false}">${esc(v.word)}</button>`).join('')}</div>
  <div class="add"><input type="text" id="addV" placeholder="新增一個語詞" aria-label="新增語詞"><button class="btn ghost" type="button" id="addVb">加入</button></div>`}
+const EMO_BG=['#fff3d6','#e6f6f3','#dff3ff','#ffeef0','#eef8e6','#f3ecff'],emoCache=new Map();
+async function emojiPng(e,kind){const key=kind+e;if(emoCache.has(key))return emoCache.get(key);
+ try{await document.fonts.load('80px "Noto Color Emoji"',e)}catch(_){}
+ const W=kind==='s'?960:400,H=kind==='s'?600:400,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');let h=0;for(const ch of e)h=(h*31+ch.codePointAt(0))>>>0;
+ if(kind==='s'){g.fillStyle='#cdeeff';g.fillRect(0,0,W,H);g.fillStyle='#9ad47a';g.fillRect(0,H*.74,W,H*.26)}else{g.fillStyle=EMO_BG[h%EMO_BG.length];g.fillRect(0,0,W,H)}
+ const str=(typeof Intl!=='undefined'&&Intl.Segmenter?[...new Intl.Segmenter('und',{granularity:'grapheme'}).segment(e)].map(x=>x.segment):[...e]).filter(x=>x.trim()).join('');
+ let size=kind==='s'?300:250;const F=z=>`${z}px "Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif`;g.font=F(size);const w=g.measureText(str).width;if(w>W*.88){size=size*W*.88/w;g.font=F(size)}
+ g.textAlign='center';g.textBaseline='middle';g.fillText(str,W/2,kind==='s'?H*.5:H*.53);const url=c.toDataURL('image/png');emoCache.set(key,url);return url}
+async function fillEmoji(){for(const im of $$('img[data-pic]')){const id=im.dataset.pic;if(book.pics[id])continue;const [o]=findItem(id);if(o&&o.emoji)try{im.src=await emojiPng(o.emoji,im.dataset.kind)}catch(e){}}}
 function fit(){const w=$('#book .pw');if(w)$('#book').style.setProperty('--s',w.clientWidth/794)}
 const ro=new ResizeObserver(fit);ro.observe($('#book'));
 $('#book').addEventListener('input',e=>{const el=e.target.closest('[data-k]');if(!el)return;setPath(el.dataset.k,el.innerText.replace(/\n$/,''));book.meta.sample=false;save()});
@@ -424,6 +436,7 @@ function parseJSON(t){const raw=String(t||'');let last;
 const errMsg=err=>err&&err.code==='none'?'這個帳號在這個頁面不能直接用 AI，請改用「複製貼上模式」。':err&&err.code==='rate_limited'?'使用太頻繁，請稍等一下再試。':err&&err.code==='not_granted'?'需要允許此頁使用 Claude 才能生成。':'發生錯誤：'+((err&&err.message)||'請再試一次');
 const LV={'輕度':'句子 10–18 字，可有簡單連接詞（因為、所以、然後）','中度':'每句 5–10 字，句型固定且重複出現，用具體常見語詞','重度':'每句 2–6 字，高度重複同一句型，只用最具體的名詞與動詞，每頁一個重點'};
 const ZYRULE='注音規則（zy、ez、sz、qz 欄位）：對應文字中「每一個國字」依序標一組注音符號，組與組用半形空格分開；標點、數字、英文不標；一聲不標調，二三四聲符號放在該組最後，輕聲把 ˙ 放在該組最前面；破音字依語境；「一」「不」標本調。';
+const EMORULE='emoji：每個有 pic 的項目（以及每頁課文）都附 emoji 欄位，用 1–3 個最能表達意思的常見 Emoji（例：牙刷→🪥、紅綠燈→🚦、排隊→🧍🧍🧍、說謝謝→🙏😊）；課文每頁用 2–4 個 Emoji 表現畫面。';
 const PICRULE='pic：用一句話描述一張「圖卡」要畫的具體畫面（單一物品或一個清楚動作），讓學生一看就懂，例如「一支藍色牙刷」「牙醫幫小朋友檢查牙齒」。';
 function buildPrompt(f){const kor=f.subject==='國語',lines=f.story?f.story.split('\n').map(s=>s.trim()).filter(Boolean):null;
  const wc=f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)):[],wv=f.wantV?f.wantV.split(/[\s,，、]+/).filter(Boolean):[];
@@ -452,23 +465,24 @@ characters：一句話描述主要人物外觀（髮型、衣服顏色），讓�
 activities：3 個延伸活動；teacher：3 條教學提示（含不同程度學生的調整）。
 ${ZYRULE}
 ${PICRULE}
+${EMORULE}
 
 只輸出 JSON，不要任何其他文字，格式：
-{"title":"","summary":"","goals":[""],"characters":"","pages":[{"text":"","zy":"","scene":""}],"chars":[{"char":"","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":""}]}],"vocab":[{"word":"","zy":"","meaning":"","example":"","ez":"","pic":""}],"patterns":[{"pattern":"","examples":[{"text":"","zy":"","pic":""}]}],"situations":[{"situation":"","sz":"","question":"","qz":"","choices":[{"text":"","zy":"","pic":""}],"answer":0,"tip":""}],"activities":[""],"teacher":[""]}`}
+{"title":"","summary":"","goals":[""],"characters":"","pages":[{"text":"","zy":"","scene":"","emoji":""}],"chars":[{"char":"","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":"","emoji":""}]}],"vocab":[{"word":"","zy":"","meaning":"","example":"","ez":"","pic":"","emoji":""}],"patterns":[{"pattern":"","examples":[{"text":"","zy":"","pic":"","emoji":""}]}],"situations":[{"situation":"","sz":"","question":"","qz":"","choices":[{"text":"","zy":"","pic":"","emoji":""}],"answer":0,"tip":""}],"activities":[""],"teacher":[""]}`}
 const S=v=>typeof v==='string'?v:(v==null?'':String(v)),A=v=>Array.isArray(v)?v:[];
-const nWord=w=>({id:uid(),word:S(w&&w.word),zy:S(w&&w.zy),pic:S(w&&w.pic)});
+const nWord=w=>({id:uid(),word:S(w&&w.word),zy:S(w&&w.zy),pic:S(w&&w.pic),emoji:S(w&&w.emoji)});
 const nChar=(c,on=true)=>({id:uid(),on,char:S(c.char).slice(0,1),zy:S(c.zy),bushou:S(c.bushou),strokes:S(c.strokes),words:A(c.words).slice(0,3).map(nWord)});
-const nVocab=(v,on=true)=>({id:uid(),on,word:S(v.word),zy:S(v.zy),meaning:S(v.meaning),example:S(v.example),ez:S(v.ez),pic:S(v.pic)});
+const nVocab=(v,on=true)=>({id:uid(),on,word:S(v.word),zy:S(v.zy),meaning:S(v.meaning),example:S(v.example),ez:S(v.ez),pic:S(v.pic),emoji:S(v.emoji)});
 function normalize(d,f){const lines=f.story?f.story.split('\n').map(s=>s.trim()).filter(Boolean):null;
- let pages=A(d.pages).map(p=>({id:uid(),text:S(p&&p.text),zy:S(p&&p.zy),scene:S(p&&p.scene)}));
- if(lines)pages=lines.map((t,i)=>({id:uid(),text:t,zy:pages[i]&&pages[i].text===t?pages[i].zy:(pages[i]?pages[i].zy:''),scene:pages[i]?pages[i].scene:t}));
+ let pages=A(d.pages).map(p=>({id:uid(),text:S(p&&p.text),zy:S(p&&p.zy),scene:S(p&&p.scene),emoji:S(p&&p.emoji)}));
+ if(lines)pages=lines.map((t,i)=>({id:uid(),text:t,zy:pages[i]&&pages[i].text===t?pages[i].zy:(pages[i]?pages[i].zy:''),scene:pages[i]?pages[i].scene:t,emoji:pages[i]?pages[i].emoji:''}));
  pages=pages.filter(p=>p.text);
  const wc=f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)).length:0,nc=wc||+f.nc,nv=Math.max(+f.nv,f.wantV?f.wantV.split(/[\s,，、]+/).filter(Boolean).length:0);
  return{meta:{subject:f.subject,level:f.level,grade:f.grade,topic:f.topic,zy:book?book.meta.zy:true},title:S(d.title)||f.topic,summary:S(d.summary),
   goals:A(d.goals).map(S).filter(Boolean).length?A(d.goals).map(S):f.goals.split('\n').filter(Boolean),characters:S(d.characters),pages,
   chars:A(d.chars).map((c,i)=>nChar(c,i<nc)),vocab:A(d.vocab).map((v,i)=>nVocab(v,i<nv)),
-  patterns:A(d.patterns).map(p=>({pattern:S(p.pattern),examples:A(p.examples).map(e=>({id:uid(),text:S(e.text),zy:S(e.zy),pic:S(e.pic)}))})),
-  situations:A(d.situations).map(q=>({situation:S(q.situation),sz:S(q.sz),question:S(q.question),qz:S(q.qz),choices:A(q.choices).map(c=>({id:uid(),text:S(c.text),zy:S(c.zy),pic:S(c.pic)})),answer:Number.isInteger(q.answer)?q.answer:0,tip:S(q.tip)})),
+  patterns:A(d.patterns).map(p=>({pattern:S(p.pattern),examples:A(p.examples).map(e=>({id:uid(),text:S(e.text),zy:S(e.zy),pic:S(e.pic),emoji:S(e.emoji)}))})),
+  situations:A(d.situations).map(q=>({situation:S(q.situation),sz:S(q.sz),question:S(q.question),qz:S(q.qz),choices:A(q.choices).map(c=>({id:uid(),text:S(c.text),zy:S(c.zy),pic:S(c.pic),emoji:S(c.emoji)})),answer:Number.isInteger(q.answer)?q.answer:0,tip:S(q.tip)})),
   activities:A(d.activities).map(S),teacher:A(d.teacher).map(S),pics:{}}}
 let busy=false;
 function setBusy(v){busy=v;for(const id of['#gen','#fill','#pdf','#doc','#dRe'])$(id).disabled=v}
@@ -502,8 +516,8 @@ async function refreshZy(){const bad=zyPairs().filter(p=>hanN(get(p.t))!==zyN(ge
   render();save();status('注音已更新')}catch(err){status(errMsg(err),1)}finally{setBusy(false)}}
 
 /* add vocab / char */
-const vocabPrompt=(f,val)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增語詞「${val}」。請給 zy、口語具體的解釋 meaning、貼近本課情境的例句 example 與例句注音 ez、pic。\n${ZYRULE}\n${PICRULE}\n只輸出 JSON：{"word":"${val}","zy":"","meaning":"","example":"","ez":"","pic":""}`;
-const charPrompt=(f,ch)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增生字「${ch}」。請給生字注音 zy、部首 bushou、筆畫數 strokes，並搭配剛好 3 個含有「${ch}」、生活中常見、能畫成圖的具體語詞 words，每個附 zy 與 pic。\n${ZYRULE}\n${PICRULE}\n只輸出 JSON：{"char":"${ch}","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":""}]}`;
+const vocabPrompt=(f,val)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增語詞「${val}」。請給 zy、口語具體的解釋 meaning、貼近本課情境的例句 example 與例句注音 ez、pic。\n${ZYRULE}\n${PICRULE}\n${EMORULE}\n只輸出 JSON：{"word":"${val}","zy":"","meaning":"","example":"","ez":"","pic":"","emoji":""}`;
+const charPrompt=(f,ch)=>`特教班${f.subject}課「${book.title}」（主題：${book.meta.topic}，${book.meta.level}學生）要新增生字「${ch}」。請給生字注音 zy、部首 bushou、筆畫數 strokes，並搭配剛好 3 個含有「${ch}」、生活中常見、能畫成圖的具體語詞 words，每個附 zy 與 pic。\n${ZYRULE}\n${PICRULE}\n${EMORULE}\n只輸出 JSON：{"char":"${ch}","zy":"","bushou":"","strokes":0,"words":[{"word":"","zy":"","pic":"","emoji":""}]}`;
 async function addItem(t,val){if(busy||!val)return;const f=readForm();
  if(!(await getSample())){if(t==='vocab')openMan({kind:'vocab',val,prompt:vocabPrompt(f,val),label:`複製「新增語詞：${val}」指令，開啟 AI`});
   else{const ch=[...val].find(c=>HAN.test(c));if(!ch){status('請輸入一個國字',1);return}openMan({kind:'chars',val:ch,prompt:charPrompt(f,ch),label:`複製「新增生字：${ch}」指令，開啟 AI`})}return}
@@ -533,7 +547,7 @@ function estimate(){const f=readForm(),d=f.draw,hosted=!!(window.claude&&window.
  const lines=f.story?f.story.split('\n').filter(x=>x.trim()).length:+f.np,nc=(f.wantC?[...f.wantC.replace(/[\s,，、]/g,'')].filter(c=>HAN.test(c)).length:0)||+f.nc;
  let sc=d.s?lines:0,ic=(d.c?nc*3:0)+(d.v?+f.nv:0)+(d.p?4:0)+(d.x?9:0);if(eco)ic=Math.round(ic*.8);
  const req=Math.ceil(sc/(eco?2:1))+Math.ceil(ic/(eco?10:5));
- $('#est').textContent=!hosted?(sc+ic?`文字貼 1 次；圖片約 ${sc+ic} 張，分 ${Math.ceil((sc+ic)/8)} 組貼給 AI`:'只做文字，貼 1 次；圖片可上傳自己的照片'):sc+ic?`預計畫約 ${sc+ic} 張圖，約 ${1+req} 次 AI 請求（含 1 次文字生成）${eco?'・省額度':''}`:'只生成文字，1 次 AI 請求；圖片可之後點開來畫或上傳照片'}
+ $('#est').textContent=!hosted?`文字貼 1 次，圖卡自動配 Emoji；課文插圖（${lines} 張）選做，再貼 1 次`:sc+ic?`預計畫約 ${sc+ic} 張圖，約 ${1+req} 次 AI 請求（含 1 次文字生成）${eco?'・省額度':''}`:'只生成文字，1 次 AI 請求；圖片可之後點開來畫或上傳照片'}
 function cleanSvg(t){const m=String(t||'').match(/<svg[\s\S]*?<\/svg>/i);if(!m)return'';
  const doc=new DOMParser().parseFromString(m[0],'image/svg+xml');const r=doc.documentElement;
  if(!r||r.nodeName.toLowerCase()!=='svg'||doc.getElementsByTagName('parsererror').length)return'';
@@ -571,9 +585,11 @@ $('#fill').addEventListener('click',async()=>{if(busy)return;const j=jobs(true);
 const mSt=(m,e)=>{const x=$('#mSt');x.textContent=m;x.className='status'+(e?' err':'')};
 const mixedPrompt=g=>`Draw ${g.length} pictures as separate SVG code for a children's picture book used in a special-education class in Taiwan.\n${STYLE}\nMain characters (keep their look consistent): ${book.characters||'a friendly Taiwanese child'}\nSizes: items marked [scene] use viewBox="0 0 480 300" with a full background and 30–80 shapes; items marked [card] use viewBox="0 0 200 200" with a soft light full-square background, the subject large and centred, 15–50 shapes. Every SVG must include xmlns="http://www.w3.org/2000/svg".\nItems:\n${g.map(j=>`${j.ids[0]} [${j.kind==='s'?'scene':'card'}]: ${j.desc}`).join('\n')}\nImportant: do NOT use an image generation tool and do NOT output pictures — write SVG source code only.\nOutput format, nothing else — for each item, in the same order: a line "=== id ===" (with the id exactly as given), then its complete SVG code in a code block.`;
 let mBatches=[],pending=null,lastBatch=null;
-function renderManPics(){const dr=readForm().draw;const list=jobs(true,Object.values(dr).some(Boolean)?dr:ALL,true);for(const j of list)if(j.reuse)for(const id of j.ids){book.pics[id]=book.pics[j.reuse];for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(book.pics[id],im.dataset.kind)}
- const todo=list.filter(j=>!j.reuse);mBatches=chunk(todo,8);
- $('#mPics').innerHTML=todo.length?mBatches.map((g,i)=>`<button type="button" class="btn ghost" data-b="${i}">複製第 ${i+1} 組（${g.length} 張）</button>`).join(''):'<span class="hint">目前選的圖都完成了！</span>'}
+function renderManPics(){const all=jobs(true,ALL,true);for(const j of all)if(j.reuse)for(const id of j.ids){book.pics[id]=book.pics[j.reuse];for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(book.pics[id],im.dataset.kind)}
+ const todo=all.filter(j=>!j.reuse),sc=todo.filter(j=>j.kind==='s'),cards=todo.filter(j=>j.kind==='i');
+ mBatches=[...(sc.length?[sc]:[]),...chunk(cards,8)];
+ $('#mPics').innerHTML=sc.length?`<button type="button" class="btn" data-b="0">一次複製全部課文插圖（${sc.length} 張）</button>`:'<span class="hint">課文插圖都完成了！</span>';
+ const off=sc.length?1:0;$('#mCards').innerHTML=cards.length?chunk(cards,8).map((g,i)=>`<button type="button" class="btn ghost" data-b="${i+off}">複製圖卡第 ${i+1} 組（${g.length} 張）</button>`).join(''):'<span class="hint">圖卡都完成了！</span>'}
 async function copyText(t){$('#mOut').value=t;try{await navigator.clipboard.writeText(t);$('#mOut').hidden=true;return true}catch(e){$('#mOut').hidden=false;$('#mOut').focus();$('#mOut').select();return false}}
 function openMan(p){pending=p||null;$('#mWhat').textContent=p&&p.label?p.label:'複製「編教材」指令，開啟 AI';renderManPics();$('#man').hidden=false;mSt(p&&p.note||'');}
 const closeMan=()=>{$('#man').hidden=true};
@@ -583,8 +599,8 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#man').hidden)c
 $('.ais').addEventListener('click',async e=>{const a=e.target.closest('[data-ai]');if(!a)return;let t;
  if(pending&&pending.prompt)t=pending.prompt;else{const f=readForm();if(!f.topic||!f.goals){e.preventDefault();mSt('請先在左邊填好主題和教學目標',1);return}t=buildPrompt(f)}
  const ok=await copyText(t);mSt(ok?(a.tagName==='A'?'已複製！在剛開啟的 AI 網站貼上並送出，等它回覆完，把回覆整段複製貼到 ②。':'已複製！貼到你常用的 AI 送出，再把回覆貼到 ②。'):'沒辦法自動複製：請把下面框裡的文字全選複製，再貼到 AI。')});
-$('#mPics').addEventListener('click',async e=>{const b=e.target.closest('[data-b]');if(!b)return;const g=mBatches[+b.dataset.b];if(!g)return;
- lastBatch=g;const ok=await copyText(mixedPrompt(g));b.classList.add('done');mSt(ok?`第 ${+b.dataset.b+1} 組已複製，回到 AI 對話貼上送出，再把回覆貼到 ②。`:'沒辦法自動複製：請把下面框裡的文字全選複製。')});
+$('#man').addEventListener('click',async e=>{if(!e.target.closest('#mPics,#mCards'))return;const b=e.target.closest('[data-b]');if(!b)return;const g=mBatches[+b.dataset.b];if(!g)return;
+ lastBatch=g;const ok=await copyText(mixedPrompt(g));b.classList.add('done');mSt(ok?`已複製 ${g.length} 張的畫圖指令，回到同一個 AI 對話貼上送出，再把回覆貼到 ②。如果 AI 沒畫完，跟它說「繼續」，把後面的回覆也貼過來。`:'沒辦法自動複製：請把下面框裡的文字全選複製。')});
 function applyPics(text){const all=[...mBatches.flat(),...(lastBatch||[])],re=/<svg[\s\S]*?<\/svg>/gi;let m,prev=0,k=0,n=0,bad=0,found=0,anyId=all.some(j=>text.includes(j.ids[0]));const used=new Set();
  const put=(ids,svg)=>{for(const id of ids){book.pics[id]=svg;for(const im of $$(`img[data-pic="${id}"]`))im.src=uri(svg,im.dataset.kind)}};
  while((m=re.exec(text))){found++;const before=text.slice(prev,m.index);prev=m.index+m[0].length;let job=null,at=-1;
@@ -614,7 +630,7 @@ function findItem(id){const b=book;for(const p of b.pages)if(p.id===id)return[p,
  for(const p of b.patterns)for(const x of p.examples)if(x.id===id)return[x,'pic'];
  for(const s of b.situations)for(const c of s.choices)if(c.id===id)return[c,'pic'];return[null]}
 $('#book').addEventListener('click',e=>{const im=e.target.closest('img[data-pic]');if(!im)return;const [o,k]=findItem(im.dataset.pic);if(!o)return;
- dId=im.dataset.pic;$('#dImg').src=im.src;$('#dDesc').value=o[k]||'';$('#dlg').hidden=false;$('#dDesc').focus()});
+ dId=im.dataset.pic;$('#dImg').src=im.src;$('#dDesc').value=o[k]||'';$('#dEmo').value=o.emoji||'';$('#dlg').hidden=false;$('#dDesc').focus()});
 const closeD=()=>{$('#dlg').hidden=true;dId=null};
 $('#dX').addEventListener('click',closeD);$('#dlg').addEventListener('click',e=>{if(e.target.id==='dlg')closeD()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#dlg').hidden)closeD()});
@@ -622,6 +638,8 @@ $('#dDesc').addEventListener('input',()=>{const [o,k]=findItem(dId);if(o){o[k]=$
 $('#dRe').addEventListener('click',async()=>{if(busy||!dId)return;const id=dId,[o,k]=findItem(id);const kind=k==='scene'?'s':'i';closeD();
  if(!(await getSample())){const job={ids:[id],kind,desc:o[k]||o.text||o.word};mBatches=[[job]];openMan({kind:'pics',prompt:mixedPrompt([job]),label:'複製「重畫這張圖」指令，開啟 AI'});mBatches=[[job],...mBatches];return}
  await drawJobs([{ids:[id],kind,desc:o[k]||o.text||o.word}])});
+$('#dEmoB').addEventListener('click',async()=>{const [o]=findItem(dId);const e=$('#dEmo').value.trim();if(!o||!e)return;o.emoji=e;delete book.pics[dId];save();
+ for(const x of $$(`img[data-pic="${dId}"]`))x.src=await emojiPng(e,x.dataset.kind);$('#dImg').src=await emojiPng(e,findItem(dId)[1]==='scene'?'s':'i');status('已換成 Emoji 圖示')});
 $('#dUp').addEventListener('change',async e=>{const file=e.target.files&&e.target.files[0];e.target.value='';if(!file||!dId)return;
  try{const url=URL.createObjectURL(file);const im=new Image();im.src=url;await im.decode();const sc=Math.min(1,900/Math.max(im.width,im.height));
   const c=document.createElement('canvas');c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(url);
@@ -657,7 +675,7 @@ async function buildDocx(){const F='標楷體',imgs=[],b=book,L=labels();
   return out+R(buf,o)};
  const TX=(text,o={},zy)=>{const tk=b.meta.zy&&zy?String(zy).trim().split(/\s+/):null;const o2=tk?{...o,ln:o.ln||Math.max(480,o.sz?o.sz*13:480)}:o;
   return String(text??'').split('\n').map(l=>PP(tk?ZR(l,tk,o2):R(l,o2),o2)).join('')};
- const IMG=async(o,kind,cm)=>{const src=b.pics[o.id];if(!src)return PP('');let png;try{png=await toPng(src,kind)}catch(e){return PP('')}
+ const IMG=async(o,kind,cm)=>{let src=b.pics[o.id];if(!src&&o.emoji)try{src=await emojiPng(o.emoji,kind)}catch(e){}if(!src)return PP('');let png;try{png=await toPng(src,kind)}catch(e){return PP('')}
   imgs.push(png);const n=imgs.length,cx=Math.round(cm*360000),cy=Math.round(cx*(kind==='s'?.625:1));
   return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="60"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${n}" name="圖${n}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${n}" name="image${n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIdImg${n}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`};
  const BR='<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
